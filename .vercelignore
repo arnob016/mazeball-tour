@@ -3,3 +3,6 @@ reference
 *.webm
 db.sqlite
 .env
+mazeball-runner
+actionworks
+.env*

@@ -35,6 +35,12 @@ retry, Esc to pause. On touch screens, hold the left or right half.
 Times are replayed on the server; endless runs are counted as they happen.
 `npm run scores -- list`, `remove <name>` or `ban <name>` to moderate.
 
-To host: a Turso database (`DATABASE_URL`, `DATABASE_AUTH_TOKEN`), then
-`npm run db:push`, then deploy. Keep `reference/` and `*.webm` off the host.
+Live at https://mazeball-tour-ashy.vercel.app (Vercel, with a Turso database).
+Put the online `DATABASE_URL` and `DATABASE_AUTH_TOKEN` in
+`.env.production.local`, then:
 
+    npm run db:push:live                 # only after a schema change
+    vercel deploy --prod                 # publish
+    npm run scores:live -- list          # moderate the live boards
+
+Keep `reference/` and `*.webm` off the host.

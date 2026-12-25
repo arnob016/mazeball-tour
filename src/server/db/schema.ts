@@ -18,7 +18,8 @@ export const scores = createTable(
   }),
   (t) => [
     uniqueIndex("score_owner").on(t.levelId, t.turnSpeed, t.rules, t.name),
-    index("score_board").on(t.levelId, t.turnSpeed, t.rules, t.ticks),
+    // In the order a board is shown, so reading one stops after ten rows.
+    index("score_order").on(t.levelId, t.turnSpeed, t.rules, sql`${t.floors} desc`, t.ticks, t.createdAt),
   ],
 );
 
