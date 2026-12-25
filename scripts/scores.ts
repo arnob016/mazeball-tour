@@ -1,7 +1,7 @@
 // Look after the boards.
 //   npm run scores -- list [board]
 //   npm run scores -- remove <name>   take their scores down
-//   npm run scores -- ban <name>      and stop that name posting again
+//   npm run scores -- ban <name>      and stop that account posting again
 // Works on whatever DATABASE_URL in .env points at.
 import { createClient } from "@libsql/client";
 import { nameKey } from "../src/game/names.ts";
@@ -24,7 +24,7 @@ if (command === "list") {
   else {
     const gone = await db.execute({ sql: `delete from ${scores} where name = ?`, args: [player.name!] });
     if (command === "ban") await db.execute({ sql: 'update "mazeball-tour_player" set banned = 1 where key = ?', args: [key] });
-    console.log(`Removed ${gone.rowsAffected} score(s) by ${String(player.name)}${command === "ban" ? " and blocked the name" : ""}.`);
+    console.log(`Removed ${gone.rowsAffected} score(s) by ${String(player.name)}${command === "ban" ? " and blocked the account" : ""}.`);
   }
 } else console.log("Use: list [board] | remove <name> | ban <name>");
 db.close();

@@ -14,6 +14,7 @@ import { load, save, type Saved } from "~/game/storage";
 import { THEMES } from "~/game/theme";
 import { thumbnail } from "~/game/thumbnail";
 import { DISTRICTS } from "~/game/world";
+import { Account } from "./Account";
 import { Backdrop } from "./Backdrop";
 import { Demo } from "./Demo";
 import { blip, Falling, Host } from "./Juice";
@@ -131,6 +132,7 @@ export function Tour() {
               <Link data-menu className="choice slide" style={{ animationDelay: "1.1s" }} onPointerEnter={blip} href="/daily">Daily run</Link>
               <a data-menu className="choice slide" style={{ animationDelay: "1.2s" }} onPointerEnter={blip} href="#map">Town map</a>
             </nav>
+            <Account className="panel mt-4 max-w-sm px-4 py-3 short:mt-2 short:py-1 short:text-xs" />
             <p className="tag mt-5 text-sm tabular-nums short:hidden">
               {cleared}/{CAMPAIGN.length} floors
               {saved?.endless.floors ? ` · endless best ${saved.endless.floors}` : ""}

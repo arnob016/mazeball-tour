@@ -35,12 +35,13 @@ retry, Esc to pause. On touch screens, hold the left or right half.
 Times are replayed on the server; endless runs are counted as they happen.
 `npm run scores -- list`, `remove <name>` or `ban <name>` to moderate.
 
-Live at https://mazeball-tour-ashy.vercel.app (Vercel, with a Turso database).
-Put the online `DATABASE_URL` and `DATABASE_AUTH_TOKEN` in
-`.env.production.local`, then:
+Live at https://mazeball-tour.vercel.app (Vercel, deployed from GitHub, with a
+Turso database). Saving scores needs Google sign-in; set these in `.env` and in
+the Vercel project: `DATABASE_URL`, `DATABASE_AUTH_TOKEN`, `AUTH_SECRET`,
+`AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`. The Google redirect address is
+`/api/auth/callback/google` on each site.
 
     npm run db:push:live                 # only after a schema change
-    vercel deploy --prod                 # publish
     npm run scores:live -- list          # moderate the live boards
 
 Keep `reference/` and `*.webm` off the host.

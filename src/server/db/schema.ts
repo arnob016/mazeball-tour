@@ -23,11 +23,11 @@ export const scores = createTable(
   ],
 );
 
-/** A name belongs to the first browser that posts under it. */
+/** A name belongs to the first Google account that posts under it. */
 export const players = createTable("player", (d) => ({
   key: d.text({ length: 16 }).primaryKey(),
   name: d.text({ length: 16 }).notNull(),
-  secretHash: d.text({ length: 64 }).notNull(),
+  ownerHash: d.text("secretHash", { length: 64 }).notNull(), // hashed Google account
   banned: d.integer({ mode: "boolean" }).default(false).notNull(),
 }));
 

@@ -12,12 +12,12 @@ import { MAX_RUNS, MAX_TICKS, simulate } from "~/game/replay";
 import { RULES } from "~/game/rules";
 import { HZ, TURN_SPEEDS } from "~/game/sim";
 import { createTRPCRouter, publicProcedure } from "~/server/api/trpc";
+import { accountId, signInReady } from "~/server/auth";
 import { runs, scores } from "~/server/db/schema";
 import { claim, limit, sweep } from "~/server/guard";
 
 const board = z.string().max(32);
 const name = z.string().max(40);
-const secret = z.string().regex(/^[0-9a-f]{32}$/);
 const ball = z.enum(BALL_IDS as [BallId, ...BallId[]]);
 const turnSpeed = z.number().refine((v) => (TURN_SPEEDS as readonly number[]).includes(v));
 const runId = z.string().uuid();
@@ -31,7 +31,16 @@ const fresh = (rules: number) => {
   if (rules !== RULES) throw bad("The game has been updated. Reload the page.");
 };
 
+/** Scores are kept for Google accounts only; guests just play. */
+const signedIn = async () => {
+  const account = await accountId();
+  if (!account) throw new TRPCError({ code: "UNAUTHORIZED", message: "Sign in with Google to save scores." });
+  return account;
+};
+
 export const scoreRouter = createTRPCRouter({
+  me: publicProcedure.query(async () => ({ ready: signInReady, signedIn: !!(await accountId()) })),
+
   top: publicProcedure.input(z.object({ board, turnSpeed })).query(({ ctx, input }) =>
     ctx.db
       .select({ name: scores.name, ticks: scores.ticks, ball: scores.ball, floors: scores.floors })
@@ -43,15 +52,16 @@ export const scoreRouter = createTRPCRouter({
 
   // A campaign floor. The client sends what it pressed, never a time.
   submit: publicProcedure
-    .input(z.object({ levelId: board, name, secret, ball, replay, turnSpeed, rules: z.number() }))
+    .input(z.object({ levelId: board, name, ball, replay, turnSpeed, rules: z.number() }))
     .mutation(async ({ ctx, input }) => {
       fresh(input.rules);
+      const account = await signedIn();
       await limit(ctx.db, ctx.headers, "post", 20, 60);
       const entry = findEntry(input.levelId);
       if (!entry) throw new TRPCError({ code: "NOT_FOUND", message: "No such level." });
       const result = simulate(entry.level, input.replay, input.ball, input.turnSpeed);
       if (result.status !== "won") throw bad("That run does not finish the level.");
-      const owner = await claim(ctx.db, ctx.headers, input.name, input.secret);
+      const owner = await claim(ctx.db, ctx.headers, input.name, account);
       await ctx.db
         .insert(scores)
         .values({ levelId: input.levelId, name: owner, ticks: result.tick, ball: input.ball, turnSpeed: input.turnSpeed, rules: RULES })
@@ -118,11 +128,12 @@ export const scoreRouter = createTRPCRouter({
         .where(and(eq(runs.id, run.id), eq(runs.floor, run.floor)));
     }),
 
-  postRun: publicProcedure.input(z.object({ runId, name, secret })).mutation(async ({ ctx, input }) => {
+  postRun: publicProcedure.input(z.object({ runId, name })).mutation(async ({ ctx, input }) => {
+    const account = await signedIn();
     await limit(ctx.db, ctx.headers, "post", 20, 60);
     const [run] = await ctx.db.select().from(runs).where(eq(runs.id, input.runId));
     if (!run || run.rules !== RULES || !run.floor) throw bad("There is no finished floor to post.");
-    const owner = await claim(ctx.db, ctx.headers, input.name, input.secret);
+    const owner = await claim(ctx.db, ctx.headers, input.name, account);
     const { floor: floors, ticks } = run;
     await ctx.db
       .insert(scores)

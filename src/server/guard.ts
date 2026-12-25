@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 
 import { TRPCError } from "@trpc/server";
-import { eq, lt, sql } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 
 import { nameKey, nameProblem, tidyName } from "~/game/names";
 import type { db as database } from "~/server/db";
@@ -37,8 +37,12 @@ export async function sweep(db: Db) {
   await db.delete(runs).where(lt(runs.createdAt, Date.now() - 86_400_000));
 }
 
-/** Check the name and that this browser owns it, claiming it if it is free. */
-export async function claim(db: Db, headers: Headers, raw: string, secret: string) {
+/** Check the name and that this account owns it, claiming it if it is free. */
+export async function claim(db: Db, headers: Headers, raw: string, account: string) {
+  const owner = sha(`google:${account}`);
+  // A ban follows the account, whatever name it tries next.
+  const [banned] = await db.select().from(players).where(and(eq(players.ownerHash, owner), eq(players.banned, true)));
+  if (banned) throw new TRPCError({ code: "FORBIDDEN", message: "This account has been blocked." });
   const problem = nameProblem(raw);
   if (problem) throw new TRPCError({ code: "BAD_REQUEST", message: problem });
   const name = tidyName(raw);
@@ -47,10 +51,10 @@ export async function claim(db: Db, headers: Headers, raw: string, secret: strin
   if (!player) {
     // New names are rationed, so one visitor cannot sit on all of them.
     await limit(db, headers, "claim", 10, 86_400);
-    await db.insert(players).values({ key, name, secretHash: sha(secret) }).onConflictDoNothing();
+    await db.insert(players).values({ key, name, ownerHash: owner }).onConflictDoNothing();
     [player] = await db.select().from(players).where(eq(players.key, key));
   }
-  if (player!.secretHash !== sha(secret)) throw new TRPCError({ code: "FORBIDDEN", message: "That name is taken. Pick another." });
+  if (player!.ownerHash !== owner) throw new TRPCError({ code: "FORBIDDEN", message: "That name is taken. Pick another." });
   if (player!.banned) throw new TRPCError({ code: "FORBIDDEN", message: "That name has been blocked." });
   return player!.name;
 }

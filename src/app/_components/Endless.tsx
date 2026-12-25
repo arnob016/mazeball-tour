@@ -10,10 +10,11 @@ import type { Answer, Ask } from "~/game/endless.worker";
 import { formatTime, type Replay } from "~/game/replay";
 import { DEFAULT_TURN_SPEED, type State } from "~/game/sim";
 import { music, sfx } from "~/game/sound";
-import { load, playerSecret, save } from "~/game/storage";
+import { load, save } from "~/game/storage";
 import { THEMES } from "~/game/theme";
 import { DISTRICTS } from "~/game/world";
 import { api } from "~/trpc/react";
+import { Account, useAccount } from "./Account";
 import { Backdrop } from "./Backdrop";
 import { BallPicker } from "./BallPicker";
 import { Clock, Dialogue, SpeedPicker, Title, Wisps } from "./Hud";
@@ -50,6 +51,7 @@ export function Endless({ daily }: { daily?: string }) {
   const asked = useRef(new Set<string>());
   const timerRef = useRef<HTMLSpanElement>(null);
 
+  const account = useAccount();
   const utils = api.useUtils();
   const start = api.score.startRun.useMutation();
   const submit = api.score.postRun.useMutation({ onSuccess: () => utils.score.top.invalidate({ board }) });
@@ -234,7 +236,7 @@ export function Endless({ daily }: { daily?: string }) {
     save({ name: name.trim() });
     const now = run.current;
     await now.sent;
-    if (now.id && !now.problem) submit.mutate({ runId: now.id, name, secret: playerSecret() });
+    if (now.id && !now.problem) submit.mutate({ runId: now.id, name });
   };
 
   if (phase === "intro") {
@@ -258,6 +260,7 @@ export function Endless({ daily }: { daily?: string }) {
             </div>
             <p className="text-sm">{BALLS[ball].name}: {BALLS[ball].trait}</p>
             <SpeedPicker speed={options.turnSpeed} onPick={setSpeed} />
+            <Account />
           </div>
           <div className="flex justify-center gap-4">
             <Link className="btn" onPointerEnter={blip} href="/">Town map</Link>
@@ -375,7 +378,7 @@ export function Endless({ daily }: { daily?: string }) {
           </div>
           <div className="panel space-y-3 px-4 py-3">
             {unranked ? <p className="text-alarm">This run cannot be posted: {unranked}</p> : null}
-            {floors && !unranked ? (
+            {floors && !unranked && account.signedIn ? (
               <form
                 className="flex gap-3"
                 onSubmit={(e) => {
@@ -389,6 +392,7 @@ export function Endless({ daily }: { daily?: string }) {
                 </button>
               </form>
             ) : null}
+            <Account />
             {submit.error ? <p className="text-alarm">Not posted: {submit.error.message}</p> : null}
             <Leaderboard board={board} turnSpeed={options.turnSpeed} />
           </div>

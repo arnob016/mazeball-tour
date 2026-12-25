@@ -10,11 +10,12 @@ import { RULES } from "~/game/rules";
 import { formatTime, type Replay } from "~/game/replay";
 import { DEFAULT_TURN_SPEED, type State } from "~/game/sim";
 import { music, sfx } from "~/game/sound";
-import { load, playerSecret, save, type Run } from "~/game/storage";
+import { load, save, type Run } from "~/game/storage";
 import { THEMES } from "~/game/theme";
 import { seedOf } from "~/game/thumbnail";
 import { DISTRICTS } from "~/game/world";
 import { api } from "~/trpc/react";
+import { Account, useAccount } from "./Account";
 import { Backdrop } from "./Backdrop";
 import { BallPicker } from "./BallPicker";
 import { Clock, Dialogue, SpeedPicker, Title, Wisps } from "./Hud";
@@ -49,6 +50,7 @@ export function Game({ levelId }: { levelId: string }) {
   const [options, setOptions] = useState({ sfx: true, music: true, ghost: true, turnSpeed: DEFAULT_TURN_SPEED as number });
   const [name, setName] = useState("");
 
+  const account = useAccount();
   const utils = api.useUtils();
   const submit = api.score.submit.useMutation({ onSuccess: () => utils.score.top.invalidate({ board: levelId }) });
   const resetSubmit = submit.reset;
@@ -239,19 +241,22 @@ export function Game({ levelId }: { levelId: string }) {
           )}
         </div>
         <div className="rise panel space-y-3 px-4 py-3" style={{ animationDelay: "1.45s", "--accent": THEMES[stop].accent } as React.CSSProperties}>
-          <form
-            className="flex gap-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              save({ name: name.trim() });
-              submit.mutate({ levelId, name, secret: playerSecret(), rules: RULES, replay: result.replay, ball: result.ball, turnSpeed: result.turnSpeed });
-            }}
-          >
-            <input aria-label="Name for the leaderboard" placeholder="Your name" value={name} maxLength={16} onChange={(e) => setName(e.target.value)} className="min-w-0 flex-1 border-3 border-ink bg-white px-3 select-text" />
-            <button className="btn" disabled={!name.trim() || submit.isPending || submit.isSuccess}>
-              {submit.isSuccess ? "Posted" : submit.isPending ? "Posting" : "Post"}
-            </button>
-          </form>
+          {account.signedIn ? (
+            <form
+              className="flex gap-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                save({ name: name.trim() });
+                submit.mutate({ levelId, name, rules: RULES, replay: result.replay, ball: result.ball, turnSpeed: result.turnSpeed });
+              }}
+            >
+              <input aria-label="Name for the leaderboard" placeholder="Your name" value={name} maxLength={16} onChange={(e) => setName(e.target.value)} className="min-w-0 flex-1 border-3 border-ink bg-white px-3 select-text" />
+              <button className="btn" disabled={!name.trim() || submit.isPending || submit.isSuccess}>
+                {submit.isSuccess ? "Posted" : submit.isPending ? "Posting" : "Post"}
+              </button>
+            </form>
+          ) : null}
+          <Account />
           {submit.error ? <p className="text-alarm">Not posted: {submit.error.message}</p> : null}
           <Leaderboard board={levelId} turnSpeed={result.turnSpeed} />
         </div>

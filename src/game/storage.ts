@@ -18,18 +18,6 @@ export type Saved = {
   endless: { floors: number; ticks: number };
 };
 
-/**
- * What makes a leaderboard name yours. Kept apart from the save, which is reset
- * when floors change.
- */
-export function playerSecret() {
-  let secret = localStorage.getItem("mazeball-player");
-  if (!secret) {
-    secret = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-    localStorage.setItem("mazeball-player", secret);
-  }
-  return secret;
-}
 
 export function load(): Saved {
   const empty: Saved = { best: {}, runs: {}, charms: {}, name: "", sfx: true, music: true, ghost: true, turnSpeed: 180, endless: { floors: 0, ticks: 0 } };
