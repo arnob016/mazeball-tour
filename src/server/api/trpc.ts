@@ -43,6 +43,8 @@ const t = initTRPC.context<typeof createTRPCContext>().create({
   errorFormatter({ shape, error }) {
     return {
       ...shape,
+      // A crash's own message can quote the database query: log it, do not show it.
+      message: error.code === "INTERNAL_SERVER_ERROR" ? "The leaderboard is unavailable. Try again later." : shape.message,
       data: {
         ...shape.data,
         zodError:
