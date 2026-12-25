@@ -70,7 +70,7 @@ function signature(recipe: Recipe, floor: number, amount: number, r: ReturnType<
 
 const SHAPES: Shape[] = ["square", "tall", "diamond", "cross", "isle", "hex", "ring"];
 
-/** Floors grow with depth: bigger mazes, more wisps, more in the way. */
+/** Floors grow with depth: bigger mazes, more spirits, more in the way. */
 export function floorRecipe(seed: number, floor: number): Recipe {
   const r = rng(mix(seed, floor));
   const stop = floorStop(seed, floor);
@@ -105,31 +105,31 @@ export function floorRecipe(seed: number, floor: number): Recipe {
 /** What the host says: only about things that are really on this floor. */
 function hint(recipe: Recipe, floor: number) {
   const about: [unknown, string][] = [
-    [recipe.guardian, "A keeper! Watch which way it throws next."],
+    [recipe.guardian, "A big one! Watch which way it throws next."],
     [recipe.hunter, "Something is coming for you. Keep moving."],
-    [recipe.lava, "Lava wells up, then crusts over. Cross while it is dark."],
-    [recipe.fire, "Wait for the fireball, then follow it."],
-    [recipe.gust, "Blizzard! It shoves you sideways."],
-    [recipe.snow, "Snowballs only push. Use them."],
-    [recipe.whirl, "Whirlpools turn your controls backwards."],
-    [recipe.beam, "Slip in behind the sweeping beam."],
-    [recipe.dark, "The lights will die. Remember the way."],
+    [recipe.lava, "The lava flares up, then cools. Cross while it's dark."],
+    [recipe.fire, "Cross just after a fireball passes."],
+    [recipe.gust, "Blizzard! The wind will push you sideways."],
+    [recipe.snow, "Snowballs won't hurt you, but they will push you."],
+    [recipe.whirl, "Whirlpools reverse your controls for a while."],
+    [recipe.beam, "Move in just behind the sweeping beam."],
+    [recipe.dark, "The lights go out now and then. Remember the way."],
     [recipe.shrine, "The shrine changes your ball. You will need it."],
-    [recipe.lantern, "The lantern switch swaps the red shutters for the blue."],
-    [recipe.compass, "Compass doors open only while down points along the arrow."],
-    [recipe.crumble, "Old tiles hold you once."],
-    [recipe.oneway, "Some doors only swing one way."],
-    [recipe.patrol, "Watch the gloomlings pace, then go."],
-    [recipe.gloom, "Do not hug the gloomlings."],
-    [recipe.fan, "Mind the big pinwheels."],
-    [recipe.water, "In water you float. Tip the floor over to sink."],
-    [recipe.ice, "Ice. Nothing slows you down on it."],
-    [recipe.mud, "That mud is very good at stopping things."],
-    [recipe.boost, "The arrows will throw you."],
-    [recipe.bumpers, "The drums are bumpers."],
+    [recipe.lantern, "The lantern switch opens the red shutters and closes the blue."],
+    [recipe.compass, "A compass door opens only when its arrow points down."],
+    [recipe.crumble, "Cracked tiles only hold you once."],
+    [recipe.oneway, "Some doors only open one way."],
+    [recipe.patrol, "Watch the blobs move, then go."],
+    [recipe.gloom, "Stay clear of the ink blobs."],
+    [recipe.fan, "Watch out for the big pinwheels."],
+    [recipe.water, "In water you float. Turn the floor over to sink."],
+    [recipe.ice, "It's icy, so you won't slow down easily."],
+    [recipe.mud, "Mud will slow you right down."],
+    [recipe.boost, "The arrows give you a burst of speed."],
+    [recipe.bumpers, "The red drums will bounce you back."],
   ];
   const here = about.filter(([on]) => on).map(([, line]) => line);
-  return here[floor % here.length] ?? "Gather every wisp, then find the gate.";
+  return here[floor % here.length] ?? "Gather every spirit, then find the gate.";
 }
 
 export function buildFloor(seed: number, floor: number, attempt: number): Level | null {

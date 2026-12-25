@@ -3,8 +3,10 @@
 // The campaign, the endless mode and the server all call this one function.
 import type { BallId } from "./balls.ts";
 import {
+  CRATE_HALF,
   SHOT_RADIUS,
   WALL_RADIUS,
+  type Crate,
   type Gloom,
   type Level,
   type Point,
@@ -15,7 +17,7 @@ import {
   type Zone,
   type ZoneKind,
 } from "./level.ts";
-import { len } from "./math.ts";
+import { dcos, dsin, len } from "./math.ts";
 import { makeFloor, reachOf, rng, type Edge, type Shape } from "./maze.ts";
 import { closest } from "./sim.ts";
 
@@ -60,6 +62,9 @@ export type Recipe = {
 export const BARRIER: Partial<Record<BallId, WallKind>> = { goro: "cracked", yurei: "paper", awa: "pit", mame: "grate", pyon: "hurdle" };
 
 type Kind = WallKind | "open";
+
+/** When the crates are due, in ticks: 15 and 30 seconds in. */
+export const CRATE_TICKS = [15 * 120, 30 * 120];
 
 export function generate(recipe: Recipe, seed: number, id: string, name: string, hint: string): Level | null {
   const r = rng(seed);
@@ -399,6 +404,54 @@ export function generate(recipe: Recipe, seed: number, id: string, name: string,
   const hunter = recipe.hunter ? { ...at(lair), speed: recipe.hunter } : null;
   if (hunter && away(lair) < 190) return null;
 
+  // Helping crates for the round floors, where it is easy to circle without
+  // end. Picked without the dice, so floors carve as they did.
+  const crates: Crate[] = [];
+  if (floor.round) {
+    const ringOf = (p: Point) => Math.round(len(p.x, p.y) / floor.cellSize);
+    const items = [at(start), at(goal), ...wisps.map(at), ...glooms, ...glooms.map((g) => ({ x: g.bx, y: g.by })), ...bumpers, ...crumbles, ...lava, ...whirls];
+    if (charm) items.push(at(charm.cell));
+    if (shrineCell >= 0) items.push(at(shrineCell));
+    if (switchCell >= 0) items.push(at(switchCell));
+    const spotsAt = floor.cells.flatMap((cell, i) => {
+      const ring = ringOf(cell);
+      if (ring === 0) return [];
+      // Against the outer wall, to one side of the cell's middle or the other.
+      const mid = len(cell.x, cell.y);
+      const radius = mid + floor.cellSize / 2 - WALL_RADIUS - CRATE_HALF;
+      // A way inward is where a ball lifted by the crate can go.
+      const inward = links[i]!.some((l) => kinds[l.edge] === "open" && len(floor.cells[l.to]!.x, floor.cells[l.to]!.y) < mid - 1);
+      return [0.3, -0.3].flatMap((lean) => {
+        const cos = dcos(lean);
+        const sin = dsin(lean);
+        const ux = (cell.x * cos - cell.y * sin) / mid;
+        const uy = (cell.x * sin + cell.y * cos) / mid;
+        const x = ux * radius;
+        const y = uy * radius;
+        // Only where there really is a wall behind it.
+        const backed = walls.some((w) => w.kind === "solid" && closest(w, x + ux * (CRATE_HALF + WALL_RADIUS), y + uy * (CRATE_HALF + WALL_RADIUS)).d < 6);
+        const free = !items.some((p) => len(p.x - x, p.y - y) < 60) && !shooters.some((s) => closest({ ax: s.x, ay: s.y, bx: s.x + s.dx * s.range, by: s.y + s.dy * s.range }, x, y).d < CRATE_HALF + SHOT_RADIUS);
+        return backed && free ? [{ x, y, ux, uy, ring, inward }] : [];
+      });
+    });
+    for (const due of CRATE_TICKS) {
+      const score = (p: (typeof spotsAt)[number]) =>
+        (p.inward ? 1e4 : 0) + (crates.some((c) => ringOf(c) === p.ring) ? 0 : 5e3) + Math.min(...[home, ...crates].map((q) => len(p.x - q.x, p.y - q.y)));
+      const pick = spotsAt.filter((p) => !crates.some((c) => len(p.x - c.x, p.y - c.y) < 100)).sort((a, b) => score(b) - score(a))[0];
+      if (!pick) break;
+      const { x, y, ux, uy } = pick;
+      // The sides sit inside the drawing by a wall's thickness, so it feels its size.
+      const h = CRATE_HALF - WALL_RADIUS;
+      const corner = (u: number, v: number) => ({ x: x + (ux * u - uy * v) * h, y: y + (uy * u + ux * v) * h });
+      const corners = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
+      const sides = corners.map((a, i): Wall => {
+        const b = corners[(i + 1) % 4]!;
+        return { ax: a.x, ay: a.y, bx: b.x, by: b.y, kind: "solid", nx: 0, ny: 0, mx: 0, my: 0, bit: 0 };
+      });
+      crates.push({ x, y, ux, uy, at: due, sides });
+    }
+  }
+
   return {
     id, name, stop: recipe.stop, hint, seed,
     round: floor.round,
@@ -423,5 +476,6 @@ export function generate(recipe: Recipe, seed: number, id: string, name: string,
     hunter,
     gust: recipe.gust ? { period: 4.5, on: 1.5, force: 430 } : null,
     dark: recipe.dark ? { period: 7, off: 2.6 } : null,
+    crates,
   };
 }

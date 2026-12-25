@@ -52,3 +52,6 @@ yarn-error.log*
 .vercel
 .env*
 !.env.example
+
+# local notes for Claude, not for the public repo
+CLAUDE.md

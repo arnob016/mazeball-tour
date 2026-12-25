@@ -13,6 +13,7 @@ import { music, sfx, sound } from "~/game/sound";
 import { load, save, type Saved } from "~/game/storage";
 import { THEMES } from "~/game/theme";
 import { thumbnail } from "~/game/thumbnail";
+import { unlocked } from "~/game/unlock";
 import { DISTRICTS } from "~/game/world";
 import { Account } from "./Account";
 import { Backdrop } from "./Backdrop";
@@ -123,8 +124,13 @@ export function Tour() {
               </span>
             </h1>
             <p className="tag slide mt-4 short:mt-2 short:text-xs" style={{ animationDelay: "1.1s" }}>The whole town is spinning. Turn it back!</p>
+            <p className="mt-2 max-w-md text-sm font-bold text-paper [text-shadow:0_1px_0_var(--color-ink),0_0_3px_var(--color-ink)] short:hidden">
+              <span className="[@media(pointer:coarse)]:hidden">Turn the floor with A and D or the arrow keys, or hold the left or right side of the screen.</span>
+              <span className="hidden [@media(pointer:coarse)]:inline">Hold the left or right side of the screen to turn the floor.</span>{" "}
+              Collect the spirits, then reach the gate.
+            </p>
 
-            <nav className="panel mt-6 max-w-sm space-y-1 py-3 pl-1 pr-6 short:mt-3 short:space-y-0 short:py-1">
+            <nav className="panel mt-3 max-w-sm space-y-0 py-2 pl-1 pr-6 short:mt-3 short:space-y-0 short:py-1">
               <Link data-menu className="choice slide" style={{ animationDelay: "0.9s" }} onPointerEnter={blip} onFocus={blip} href={`/play/${next.level.id}`} onClick={() => sound.win()}>
                 {cleared ? "Continue" : "Play"}
               </Link>
@@ -132,8 +138,8 @@ export function Tour() {
               <Link data-menu className="choice slide" style={{ animationDelay: "1.1s" }} onPointerEnter={blip} href="/daily">Daily run</Link>
               <a data-menu className="choice slide" style={{ animationDelay: "1.2s" }} onPointerEnter={blip} href="#map">Town map</a>
             </nav>
-            <Account className="panel mt-4 max-w-sm px-4 py-3 short:mt-2 short:py-1 short:text-xs" />
-            <p className="tag mt-5 text-sm tabular-nums short:hidden">
+            <Account className="panel mt-3 max-w-sm px-4 py-2 short:mt-2 short:py-1 short:text-xs" />
+            <p className="tag mt-3 text-sm tabular-nums short:hidden">
               {cleared}/{CAMPAIGN.length} floors
               {saved?.endless.floors ? ` · endless best ${saved.endless.floors}` : ""}
               {cleared ? ` · next: ${next.level.name}` : ""}
@@ -180,6 +186,16 @@ export function Tour() {
               {floors.map(({ level, par }, i) => {
                 const ticks = saved?.best[level.id];
                 const rank = ticks ? rankFor(par, ticks) : undefined;
+                if (saved && !unlocked(level.id, saved.best)) {
+                  return (
+                    <li key={level.id} className="slide" style={{ animationDelay: `${i * 60}ms` }}>
+                      <div className="flex items-center gap-3 px-4 py-2 opacity-45" onPointerEnter={() => setFloor(i)}>
+                        <span className="flex-1 font-display">{i + 1}. {level.name}</span>
+                        <span className="text-xs">Clear floor {i} to open</span>
+                      </div>
+                    </li>
+                  );
+                }
                 return (
                   <li key={level.id} className="slide" style={{ animationDelay: `${i * 60}ms` }}>
                     <Link
@@ -205,7 +221,7 @@ export function Tour() {
               })}
             </ol>
             <div>
-              <Link href={`/play/${chosen.level.id}`} className="bob block max-md:hidden" tabIndex={-1} aria-hidden>
+              <Link href={`/play/${chosen.level.id}`} className={`bob block max-md:hidden ${saved && !unlocked(chosen.level.id, saved.best) ? "pointer-events-none opacity-45 grayscale" : ""}`} tabIndex={-1} aria-hidden>
                 {pictures[chosen.level.id] ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img key={chosen.level.id} src={pictures[chosen.level.id]} alt="" className="slam mx-auto aspect-square w-full max-w-lg transition-transform duration-500 hover:rotate-12" />

@@ -1,7 +1,7 @@
 # Mazeball Tour
 
 A browser game. You never touch the ball: turn the maze and let it fall where it
-should. Gather the spirit wisps, then reach the gate.
+should. Gather the spirits, then reach the gate.
 
 - 60 floors across ten worlds of a town that started spinning, including lava,
   blizzard, deep sea and last-hour worlds with their own hazards.

@@ -12,13 +12,15 @@ import { DEFAULT_TURN_SPEED, type State } from "~/game/sim";
 import { music, sfx } from "~/game/sound";
 import { load, save, type Run } from "~/game/storage";
 import { THEMES } from "~/game/theme";
+import { unlocked } from "~/game/unlock";
 import { seedOf } from "~/game/thumbnail";
 import { DISTRICTS } from "~/game/world";
 import { api } from "~/trpc/react";
 import { Account, useAccount } from "./Account";
 import { Backdrop } from "./Backdrop";
 import { BallPicker } from "./BallPicker";
-import { Clock, Dialogue, SpeedPicker, Title, Wisps } from "./Hud";
+import { ControlsBar, HowToPlay } from "./Controls";
+import { Clock, Dialogue, SpeedPicker, Title, Spirits } from "./Hud";
 import { blip, Host, PauseMenu } from "./Juice";
 import { Leaderboard } from "./Leaderboard";
 import { Results } from "./Results";
@@ -45,6 +47,7 @@ export function Game({ levelId }: { levelId: string }) {
   const [started, setStarted] = useState(false);
   const [shout, setShout] = useState("");
   const [best, setBest] = useState<number>();
+  const [locked, setLocked] = useState(false);
   const [ghost, setGhost] = useState<Run>();
   const [result, setResult] = useState<{ ticks: number; charm: boolean; newBest: boolean; replay: Replay; ball: BallId; turnSpeed: number }>();
   const [options, setOptions] = useState({ sfx: true, music: true, ghost: true, turnSpeed: DEFAULT_TURN_SPEED as number });
@@ -57,6 +60,7 @@ export function Game({ levelId }: { levelId: string }) {
 
   useEffect(() => {
     const saved = load();
+    setLocked(!unlocked(levelId, saved.best));
     setBest(saved.best[levelId]);
     setGhost(saved.ghost ? saved.runs[levelId] : undefined);
     setName(saved.name);
@@ -97,7 +101,7 @@ export function Game({ levelId }: { levelId: string }) {
       if (e.code === "KeyR" || (e.code === "Space" && !(e.target instanceof HTMLButtonElement))) {
         e.preventDefault();
         retry();
-      } else if (e.code === "Escape" || e.code === "KeyP") setPaused((p) => !p && phase === "playing");
+      } else if (e.code === "Escape" || e.code === "KeyP") setPaused((p) => !p && phase !== "won");
       else if (e.code === "Enter" && phase === "won" && next && e.target === document.body) {
         window.location.assign(`/play/${next.level.id}`);
       }
@@ -157,6 +161,23 @@ export function Game({ levelId }: { levelId: string }) {
     retry(); // a run is timed at one speed from start to finish
   };
 
+  if (locked) {
+    const before = levelsIn(stop)[number - 2]!.level;
+    return (
+      <main className="relative flex h-dvh items-center justify-center p-5">
+        <Backdrop stop={stop} seed={seedOf(levelId)} />
+        <div className="panel max-w-sm space-y-3 px-5 py-4 text-center" style={{ "--accent": THEMES[stop].accent } as React.CSSProperties}>
+          <p className="logo text-4xl" style={{ color: "var(--color-sun)" }}>Locked</p>
+          <p>Clear floor {number - 1}, {before.name}, to open {level.name}.</p>
+          <div className="flex justify-center gap-4">
+            <Link className="btn" href="/">Home</Link>
+            <Link className="btn btn-solid whitespace-nowrap" href={`/play/${before.id}`}>Play floor {number - 1}</Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="relative h-dvh overflow-hidden select-none">
       <Backdrop stop={stop} seed={seedOf(levelId)} />
@@ -167,6 +188,7 @@ export function Game({ levelId }: { levelId: string }) {
         attempt={attempt}
         paused={paused}
         aside={phase === "won"}
+        picker={known.length > 1}
         ghost={ghost}
         timerRef={timerRef}
         onStart={() => {
@@ -188,13 +210,14 @@ export function Game({ levelId }: { levelId: string }) {
           {best ? ` · Best ${formatTime(best)}` : ""}
         </span>
         <span className="block text-xs">
-          <Wisps total={level.wisps.length} got={now.wisps.toString(2).replaceAll("0", "").length} />
+          <Spirits stop={stop} total={level.wisps.length} got={now.wisps.toString(2).replaceAll("0", "").length} />
         </span>
       </Clock>
 
-      <Title accent={THEMES[stop].accent} place={`${district.name} ${number}/6`} name={level.name} className="top-28 sm:top-4 short:top-1" />
+      <Title accent={THEMES[stop].accent} place={`${district.name} ${number}/6`} name={level.name} className="top-28 lg:top-4 short:top-1" />
 
-      <nav className="absolute right-3 top-3 flex gap-3 sm:right-6 sm:top-5 max-sm:flex-col max-sm:gap-2 max-sm:text-sm">
+      <nav className={`absolute right-3 top-3 flex gap-3 sm:right-6 sm:top-5 max-lg:flex-col max-lg:gap-2 max-lg:text-sm short:top-2 short:gap-1 max-sm:portrait:flex-row max-sm:portrait:gap-1.5 max-sm:portrait:text-xs max-sm:portrait:[&>.btn]:px-2.5 ${phase === "won" ? "hidden" : ""}`}>
+        <Link className="btn" href="/">Home</Link>
         <button className="btn" onClick={(e) => { e.currentTarget.blur(); retry(); }}>Retry</button>
         <button className="btn" onClick={(e) => { e.currentTarget.blur(); setPaused((p) => !p); }}>Menu</button>
       </nav>
@@ -208,7 +231,12 @@ export function Game({ levelId }: { levelId: string }) {
         />
       ) : null}
 
-      {phase === "ready" && !paused ? <Dialogue stop={stop} line={level.hint} ball={ball} /> : null}
+      {phase === "ready" && !paused ? (
+        <Dialogue stop={stop} line={level.hint} ball={ball}>
+          <HowToPlay />
+        </Dialogue>
+      ) : null}
+      {(phase === "playing" || phase === "dead") && !paused ? <ControlsBar /> : null}
       {(phase === "playing" || phase === "dead") && shout && !paused ? (
         <Host key={shout} stop={stop} line={shout} className="pointer-events-none absolute bottom-3 left-3 max-w-80" />
       ) : null}
@@ -217,7 +245,8 @@ export function Game({ levelId }: { levelId: string }) {
         <PauseMenu>
           <button className="choice" autoFocus onPointerEnter={blip} onClick={() => setPaused(false)}>Resume</button>
           <button className="choice" onPointerEnter={blip} onClick={retry}>Retry</button>
-          <Link className="choice" onPointerEnter={blip} href="/">Town map</Link>
+          <Link className="choice" onPointerEnter={blip} href="/">Home</Link>
+          <Link className="choice" onPointerEnter={blip} href="/#map">Town map</Link>
           <div className="mt-3 max-w-64 pl-4">
             <SpeedPicker speed={options.turnSpeed} onPick={setSpeed} />
             <div className="mt-4 flex flex-wrap gap-4">
@@ -233,11 +262,12 @@ export function Game({ levelId }: { levelId: string }) {
 
       {phase === "won" && result ? <Results stop={stop} level={level.name} par={par} result={result} hasCharm={!!level.charm}>
         <div className="rise flex justify-center gap-4" style={{ animationDelay: "1.3s" }}>
+          <Link className="btn" onPointerEnter={blip} href="/">Home</Link>
           <button className="btn" onPointerEnter={blip} onClick={retry}>Again<span className="max-md:hidden"> (R)</span></button>
           {next ? (
             <Link className="btn btn-solid" onPointerEnter={blip} href={`/play/${next.level.id}`}>Next floor<span className="max-md:hidden"> (Enter)</span></Link>
           ) : (
-            <Link className="btn btn-solid" onPointerEnter={blip} href="/">Town map</Link>
+            <Link className="btn btn-solid" onPointerEnter={blip} href="/#map">Town map</Link>
           )}
         </div>
         <div className="rise panel space-y-3 px-4 py-3" style={{ animationDelay: "1.45s", "--accent": THEMES[stop].accent } as React.CSSProperties}>

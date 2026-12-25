@@ -16,15 +16,16 @@ function fields(level: Level) {
   const blocked = new Map<string, Uint8Array>();
   const cache = new Map<string, Float64Array>();
 
-  const obstacles = (id: BallId, lit: boolean) => {
-    const k = `${id}${lit}`;
+  const obstacles = (id: BallId, lit: boolean, landed: number) => {
+    const k = `${id}${lit}${landed}`;
     let grid = blocked.get(k);
     if (grid) return grid;
     grid = new Uint8Array(size * size);
     const ball = BALLS[id];
     const passes = { paper: ball.drifts, grate: ball.squeezes, hurdle: ball.hops, pit: ball.floats, cracked: ball.smashes, red: lit, blue: !lit, compass: true, oneway: true, solid: false };
     const reach = Math.min(ball.radius, 14) + WALL_RADIUS - 3;
-    for (const wall of level.walls) {
+    const crates = level.crates.flatMap((c, i) => (landed & (1 << i) ? c.sides : []));
+    for (const wall of [...level.walls, ...crates]) {
       if (passes[wall.kind]) continue;
       for (let y = Math.min(wall.ay, wall.by) - reach; y <= Math.max(wall.ay, wall.by) + reach + CELL; y += CELL)
         for (let x = Math.min(wall.ax, wall.bx) - reach; x <= Math.max(wall.ax, wall.bx) + reach + CELL; x += CELL) {
@@ -38,11 +39,11 @@ function fields(level: Level) {
     return grid;
   };
 
-  return (target: Point, id: BallId, lit: boolean) => {
-    const k = `${target.x},${target.y},${id},${lit}`;
+  return (target: Point, id: BallId, lit: boolean, landed = 0) => {
+    const k = `${target.x},${target.y},${id},${lit},${landed}`;
     let dist = cache.get(k);
     if (!dist) {
-      const grid = obstacles(id, lit);
+      const grid = obstacles(id, lit, landed);
       dist = new Float64Array(size * size).fill(Infinity);
       const queue = [index(target.x, target.y)];
       dist[queue[0]!] = 0;
@@ -109,7 +110,7 @@ export function solve(
   const score = (s: State) => {
     let stage = 0;
     while (stage < goals.length - 1 && goals[stage]!.met(s)) stage++;
-    const d = field(goals[stage]!.at, s.ball, s.lit)(s.x, s.y);
+    const d = field(goals[stage]!.at, s.ball, s.lit, s.crates)(s.x, s.y);
     return (Number.isFinite(d) ? d : 3000) + rest[stage]! + (goals.length - stage) * 60;
   };
 
@@ -126,7 +127,7 @@ export function solve(
   const key = (s: State) =>
     [
       Math.round(s.x / 14), Math.round(s.y / 14), Math.round(s.vx / 80), Math.round(s.vy / 80),
-      Math.round((mazeAngle(s) % 6.283) / (compass ? 0.3 : 0.2)), s.ball, s.wisps, s.lit, s.smashed, s.crumbled, s.charm,
+      Math.round((mazeAngle(s) % 6.283) / (compass ? 0.3 : 0.2)), s.ball, s.wisps, s.lit, s.smashed, s.crumbled, s.charm, s.crates,
       period ? Math.floor(((s.tick * DT) % period) / 0.3) : 0,
       s.flipped > 0,
       level.hunter ? `${Math.round(s.hx / 40)},${Math.round(s.hy / 40)}` : "",

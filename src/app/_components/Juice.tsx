@@ -61,7 +61,7 @@ export function Host({ stop, line, className = "", big = false }: { stop: StopId
         <span className="tag absolute -top-3 left-3 text-xs" style={{ background: THEMES[stop].accent }}>
           {DISTRICTS[stop].host.name}
         </span>
-        <p className="leading-snug short:text-xs">{line}</p>
+        <p className="leading-snug max-sm:text-sm short:text-xs">{line}</p>
       </div>
     </div>
   );

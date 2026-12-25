@@ -1,3 +1,5 @@
+import { levelsIn } from "../src/game/levels.ts";
+import { unlocked } from "../src/game/unlock.ts";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -67,7 +69,7 @@ function room(kind: WallKind): Level {
     walls: [wall(-300, 100, 300, 100), wall(-300, -100, -300, 100), wall(300, -100, 300, 100), wall(0, -100, 0, 100, kind)],
     posts: [], start: { x: -150, y: 70 }, goal: { x: 250, y: 70 }, wisps: [], charm: null, shrine: null,
     switchAt: null, glooms: [], crumbles: [], bumpers: [], zones: [],
-    lava: [], shooters: [], whirls: [], beams: [], hunter: null, gust: null, dark: null,
+    lava: [], shooters: [], whirls: [], beams: [], hunter: null, gust: null, dark: null, crates: [],
   };
 }
 
@@ -222,20 +224,53 @@ test("the blizzard shoves a light ball but not Iron", () => {
 
 test("changing how the game plays means raising the rules version", () => {
   const hash = createHash("sha1");
+  const noWords = (key: string, value: unknown) => (key === "hint" ? undefined : value);
   for (const { level, ball } of CAMPAIGN) {
     const end = simulate(level, solutions[level.id]!.replay, ball);
-    hash.update(JSON.stringify([level, end.x, end.y, end.tick]));
+    hash.update(JSON.stringify([level, end.x, end.y, end.tick], noWords));
   }
-  for (let floor = 0; floor < 30; floor++) hash.update(JSON.stringify(buildFloor(12345, floor, 0)));
+  for (let floor = 0; floor < 30; floor++) hash.update(JSON.stringify(buildFloor(12345, floor, 0), noWords));
   assert.deepEqual(
     [RULES, hash.digest("hex").slice(0, 12)],
-    [1, "e41fcde3fc13"],
+    [2, "1210e33fcb5b"],
     "Old scores no longer compare: raise RULES in src/game/rules.ts, then update both values here.",
   );
+});
+
+test("crates never shut a floor off", () => {
+  const floors = CAMPAIGN.filter((e) => e.level.crates.length);
+  assert.ok(floors.length > 10);
+  for (const { level, ball } of floors) {
+    assert.ok(level.round, level.id);
+    // Down from the first tick, the hardest case: still finishable.
+    const early = { ...level, crates: level.crates.map((c) => ({ ...c, at: 0 })) };
+    assert.ok(solve(early, { ball }), level.id);
+  }
+});
+
+test("a crate waits for the ball to get out from under it", () => {
+  const level = CAMPAIGN.find((e) => e.level.crates.length)!.level;
+  const crate = level.crates[0]!;
+  const state = createState(level);
+  state.tick = crate.at;
+  Object.assign(state, { x: crate.x, y: crate.y, vx: 0, vy: 0 });
+  step(level, state, 0);
+  assert.equal(state.crates & 1, 0);
+  Object.assign(state, { x: level.start.x, y: level.start.y, vx: 0, vy: 0 });
+  step(level, state, 0);
+  assert.equal(state.crates & 1, 1);
 });
 
 test("names on a public board are checked", () => {
   for (const good of ["Arnob", "cat_lover 9", "Scunthorpe", "Ashitaka", "Yoshito", "Cassie", "Titan", "Dickens"]) assert.equal(nameProblem(good), null, good);
   for (const bad of ["", "   ", "a".repeat(17), "Zoë", "<b>", "fuck", "F u C k", "sh1t", "fuuuck", "ass", "Admin", "4dm1n"]) assert.ok(nameProblem(bad), bad);
   assert.equal(nameKey("B o_b"), nameKey("bob"));
+});
+
+test("a district opens its first two floors, then one at a time", () => {
+  const floors = levelsIn("arcade").map((e) => e.level.id);
+  const open = (best: Record<string, number>) => floors.map((id) => unlocked(id, best));
+  assert.deepEqual(open({}), [true, true, false, false, false, false]);
+  assert.deepEqual(open({ [floors[1]!]: 1 }), [true, true, true, false, false, false]);
+  assert.deepEqual(open({ [floors[4]!]: 1 }), [true, true, false, false, true, true]);
 });

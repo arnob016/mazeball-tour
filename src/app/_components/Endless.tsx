@@ -17,7 +17,8 @@ import { api } from "~/trpc/react";
 import { Account, useAccount } from "./Account";
 import { Backdrop } from "./Backdrop";
 import { BallPicker } from "./BallPicker";
-import { Clock, Dialogue, SpeedPicker, Title, Wisps } from "./Hud";
+import { ControlsBar, HowToPlay } from "./Controls";
+import { Clock, Dialogue, SpeedPicker, Title, Spirits } from "./Hud";
 import { blip, Falling, Host, PauseMenu, Sheet } from "./Juice";
 import { Leaderboard } from "./Leaderboard";
 import { Stage } from "./Stage";
@@ -206,7 +207,7 @@ export function Endless({ daily }: { daily?: string }) {
       if (e.target instanceof HTMLInputElement) return;
       // Starting a floor over costs a heart once the clock is running.
       if (e.code === "KeyR" && phase === "playing") lose();
-      else if (e.code === "Escape" || e.code === "KeyP") setPaused((p) => !p && phase === "playing");
+      else if (e.code === "Escape" || e.code === "KeyP") setPaused((p) => !p && phase !== "over" && phase !== "cleared");
       else if (e.code === "Enter" && phase === "cleared" && e.target === document.body) onward();
     };
     const blur = () => {
@@ -244,15 +245,15 @@ export function Endless({ daily }: { daily?: string }) {
       <main className="relative flex min-h-dvh items-center justify-center overflow-x-hidden p-5">
         <Backdrop stop="rift" seed={daily ? seed % 6 : 2} />
         <div className="wipe" />
-        <div className="w-full max-w-md space-y-4 text-center short:grid short:max-w-3xl short:grid-cols-2 short:items-center short:gap-x-5 short:gap-y-3 short:space-y-0">
+        <div className="w-full max-w-md space-y-4 text-center short:grid short:max-w-3xl short:grid-cols-2 short:items-center short:gap-x-5 short:gap-y-3 short:space-y-0 max-sm:flex max-sm:flex-col max-sm:gap-4 max-sm:space-y-0">
           <h1 className="logo -rotate-3 text-6xl sm:text-7xl short:text-5xl" style={{ color: "var(--color-sun)" }}>
             <Falling text={title} />
           </h1>
           <p className="tag short:text-xs">{daily ? `${daily.slice(6)}: same floors for everyone` : "New floors every run. How high can you go?"}</p>
-          <div className="panel rise space-y-3 px-5 py-4 short:col-start-2 short:row-span-3 short:row-start-1 short:space-y-2 short:py-2">
+          <div className="panel rise space-y-3 px-5 py-4 short:col-start-2 short:row-span-3 short:row-start-1 short:space-y-2 short:py-2 max-sm:order-1">
             <p className="text-sm">
               <span className="text-xl text-alarm">{"♥".repeat(HEARTS)}</span>
-              <br />A fall, a gloomling or a restart costs a heart. A floor&apos;s charm gives one back.
+              <br />You lose a heart if you fall, touch an ink blob or restart. Pick up a floor&apos;s charm to get one back.
               {record.floors && !daily ? ` Your best: ${record.floors} floors.` : ""}
             </p>
             <div className="flex justify-center">
@@ -263,10 +264,10 @@ export function Endless({ daily }: { daily?: string }) {
             <Account />
           </div>
           <div className="flex justify-center gap-4">
-            <Link className="btn" onPointerEnter={blip} href="/">Town map</Link>
+            <Link className="btn" onPointerEnter={blip} href="/">Home</Link>
             <button className="btn btn-solid beat text-xl" onPointerEnter={blip} onClick={begin} disabled={starting}>{starting ? "Starting…" : "Start run"}</button>
           </div>
-          <div className="panel px-4 py-3 short:col-span-2"><Leaderboard board={board} turnSpeed={options.turnSpeed} /></div>
+          <div className="panel px-4 py-3 short:col-span-2 max-sm:order-2"><Leaderboard board={board} turnSpeed={options.turnSpeed} /></div>
         </div>
       </main>
     );
@@ -283,6 +284,7 @@ export function Endless({ daily }: { daily?: string }) {
           attempt={attempt}
           paused={paused || phase === "over" || !level}
           aside={phase === "cleared" || phase === "over"}
+          picker
           timerRef={timerRef}
           onStart={() => setPhase("playing")}
           onEnd={onEnd}
@@ -310,14 +312,15 @@ export function Endless({ daily }: { daily?: string }) {
         </span>
         {level ? (
           <span className="block text-xs">
-            <Wisps total={level.wisps.length} got={now.wisps.toString(2).replaceAll("0", "").length} />
+            <Spirits stop={stop} total={level.wisps.length} got={now.wisps.toString(2).replaceAll("0", "").length} />
           </span>
         ) : null}
       </Clock>
 
-      <Title accent={THEMES[stop].accent} place={`${title} · ${DISTRICTS[stop].name}`} name={`Floor ${floor + 1}`} className="top-32 sm:top-4 short:top-1" />
+      <Title accent={THEMES[stop].accent} place={`${title} · ${DISTRICTS[stop].name}`} name={`Floor ${floor + 1}`} className="top-32 lg:top-4 short:top-1" />
 
-      <nav className="absolute right-3 top-3 flex gap-3 sm:right-6 sm:top-5 max-sm:flex-col max-sm:gap-2 max-sm:text-sm">
+      <nav className={`absolute right-3 top-3 flex gap-3 sm:right-6 sm:top-5 max-lg:flex-col max-lg:gap-2 max-lg:text-sm short:top-2 short:gap-1 max-sm:portrait:flex-row max-sm:portrait:gap-1.5 max-sm:portrait:text-xs max-sm:portrait:[&>.btn]:px-2.5 ${phase === "over" || phase === "cleared" ? "hidden" : ""}`}>
+        <Link className="btn" href="/">Home</Link>
         <button className="btn" onClick={(e) => { e.currentTarget.blur(); setPaused((p) => !p); }}>Menu</button>
       </nav>
 
@@ -331,7 +334,12 @@ export function Endless({ daily }: { daily?: string }) {
         />
       ) : null}
 
-      {phase === "ready" && !paused && level ? <Dialogue stop={stop} line={level.hint} ball={ball} /> : null}
+      {phase === "ready" && !paused && level ? (
+        <Dialogue stop={stop} line={level.hint} ball={ball}>
+          <HowToPlay restart="restart the floor (1 ♥)" />
+        </Dialogue>
+      ) : null}
+      {(phase === "playing" || phase === "dead") && !paused ? <ControlsBar /> : null}
       {(phase === "playing" || phase === "dead") && shout && !paused ? (
         <Host key={shout} stop={stop} line={shout} className="pointer-events-none absolute bottom-3 left-3 max-w-80" />
       ) : null}
@@ -341,7 +349,7 @@ export function Endless({ daily }: { daily?: string }) {
           <button className="choice" autoFocus onPointerEnter={blip} onClick={() => setPaused(false)}>Resume</button>
           <button className="choice" onPointerEnter={blip} onClick={lose}>Restart floor (1 ♥)</button>
           <button className="choice" onPointerEnter={blip} onClick={() => { setPaused(false); finish(floors, total); }}>End run</button>
-          <Link className="choice" onPointerEnter={blip} href="/">Town map</Link>
+          <Link className="choice" onPointerEnter={blip} href="/">Home</Link>
           <div className="mt-4 flex gap-4 pl-4">
             {(["sfx", "music"] as const).map((key) => (
               <button key={key} className={`tag text-sm ${options[key] ? "" : "opacity-45"}`} aria-pressed={options[key]} onClick={() => toggle(key)}>
@@ -360,6 +368,9 @@ export function Endless({ daily }: { daily?: string }) {
           </p>
           <Host stop={stop} line={DISTRICTS[stop].cheers.okay} className="rise justify-center text-left" />
           <button className="btn btn-solid beat text-xl" onPointerEnter={blip} onClick={onward}>Climb on<span className="max-md:hidden"> (Enter)</span></button>
+          <div>
+            <button className="btn text-sm" onPointerEnter={blip} onClick={() => finish(floors, total)}>End run</button>
+          </div>
         </Sheet>
       ) : null}
 
@@ -373,7 +384,7 @@ export function Endless({ daily }: { daily?: string }) {
             <p>{floors === 1 ? "floor" : "floors"} climbed in {formatTime(total)}</p>
           </div>
           <div className="flex justify-center gap-4">
-            <Link className="btn" onPointerEnter={blip} href="/">Town map</Link>
+            <Link className="btn" onPointerEnter={blip} href="/">Home</Link>
             <button className="btn btn-solid" onPointerEnter={blip} onClick={() => setPhase("intro")}>New run</button>
           </div>
           <div className="panel space-y-3 px-4 py-3">

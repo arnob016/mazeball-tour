@@ -5,11 +5,12 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 
 import { BALLS, type BallId } from "./balls.ts";
 import { drawShine, MARK, SEE_THROUGH } from "./ballArt.ts";
-import { BUMPER_RADIUS, CRUMBLE_RADIUS, WALL_RADIUS, type Level, type Segment, type Wall } from "./level.ts";
+import { BUMPER_RADIUS, CRATE_HALF, CRUMBLE_RADIUS, WALL_RADIUS, type Level, type Segment, type Wall } from "./level.ts";
 import { canvasTexture, crackTexture, paperTexture, stripeTexture, swirlTexture, topTexture, zoneTexture } from "./paint.ts";
 import { buildHazards } from "./hazards.ts";
 import { decorate } from "./props.ts";
 import { compassOpen, DT, gloomAt, timedOn, type State } from "./sim.ts";
+import { SPIRITS, type Dot } from "./spirits.ts";
 import { INK, THEMES } from "./theme.ts";
 import { disc, disposeScene, flat, ink, inked, toon } from "./toon.ts";
 
@@ -127,6 +128,7 @@ export class Scene3D {
     this.buildWalls();
     this.buildZones();
     this.buildFittings();
+    this.buildCrates();
     buildHazards(level, (object, x, y, z) => this.put(object, x, y, z), this.moves);
     const islands = decorate(level, seed);
     this.board.add(islands);
@@ -376,22 +378,27 @@ export class Scene3D {
     const { level } = this;
     const theme = THEMES[level.stop];
 
-    // Spirit wisps: little flames to gather.
+    // The spirits to gather: each district has its own shape and colour.
+    const kind = SPIRITS[level.stop];
+    const SPIRIT_SIZE = 17;
+    const outline = (dots: Dot[]) => new THREE.Shape(dots.map(([x, y]) => new THREE.Vector2(x * SPIRIT_SIZE, y * SPIRIT_SIZE)));
     level.wisps.forEach((w, i) => {
       const wisp = new THREE.Group();
-      const flame = inked(new THREE.SphereGeometry(12, 16, 12), flat("#7ef0ff"), 2.4);
-      const tip = inked(new THREE.ConeGeometry(9.5, 19, 12), flat("#7ef0ff"), 2.2);
-      tip.position.y = 15;
-      const core = new THREE.Mesh(new THREE.SphereGeometry(7, 12, 8), flat("#eaffff"));
-      core.position.set(0, -2, 8);
-      wisp.add(flame, tip, core);
+      const body = new THREE.ExtrudeGeometry(outline(kind.outline), { depth: 9, bevelEnabled: false, curveSegments: 1 });
+      body.translate(0, 0, -4.5);
+      wisp.add(inked(body, flat(kind.color), 2.6));
+      kind.marks.forEach((mark, n) => {
+        const patch = new THREE.Mesh(new THREE.ShapeGeometry(outline(mark.points)), flat(mark.color));
+        patch.position.z = 4.8 + n * 0.1;
+        wisp.add(patch);
+      });
       for (const side of [-1, 1]) {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(2, 8, 6), flat(INK));
-        eye.position.set(side * 4, -2, 15);
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(2.2, 8, 6), flat(INK));
+        eye.position.set(side * kind.eyes[0] * SPIRIT_SIZE, kind.eyes[1] * SPIRIT_SIZE, 5.4);
         wisp.add(eye);
       }
       this.put(wisp, w.x, w.y, 24);
-      const ring = this.put(new THREE.Mesh(new THREE.RingGeometry(17, 21, 32), flat("#7ef0ff")), w.x, w.y, 2);
+      const ring = this.put(new THREE.Mesh(new THREE.RingGeometry(21, 25, 32), flat(kind.color)), w.x, w.y, 2);
       let caught = -1;
       this.moves.push((view) => {
         const gone = !!(view.state.wisps & (1 << i));
@@ -553,7 +560,44 @@ export class Scene3D {
     });
   }
 
-  /** The way home: a shrine gate, sealed until every wisp is gathered. */
+  /** Crates: a shadow warns where one is coming, then it drops in. */
+  private buildCrates() {
+    this.level.crates.forEach((crate, i) => {
+      const map = canvasTexture(128, 128, (c) => {
+        c.fillStyle = "#c8905a";
+        c.fillRect(0, 0, 128, 128);
+        c.strokeStyle = INK;
+        c.lineWidth = 7;
+        c.strokeRect(4, 4, 120, 120);
+        c.strokeRect(22, 22, 84, 84);
+        c.beginPath();
+        c.moveTo(22, 106);
+        c.lineTo(106, 22);
+        c.stroke();
+      });
+      const size = CRATE_HALF * 2;
+      const turn = -Math.atan2(crate.uy, crate.ux);
+      const box = this.put(inked(new THREE.BoxGeometry(size, size, size), toon("#ffffff", map), 2.6), crate.x, crate.y, size / 2);
+      const shade = new THREE.MeshBasicMaterial({ color: INK, transparent: true, depthWrite: false });
+      const shadow = this.put(new THREE.Mesh(new THREE.PlaneGeometry(size + 14, size + 14), shade), crate.x, crate.y, 2);
+      box.rotation.z = shadow.rotation.z = turn;
+      box.visible = shadow.visible = false;
+      let landed = -1;
+      this.moves.push((view) => {
+        const down = !!(view.state.crates & (1 << i));
+        if (!down) landed = -1;
+        else if (landed < 0) landed = view.now;
+        const coming = !down && view.state.tick >= crate.at - 2 * 120;
+        shadow.visible = coming;
+        if (coming) shade.opacity = 0.3 + 0.2 * Math.sin(view.now / 90);
+        box.visible = down;
+        const fall = down ? Math.max(0, 1 - (view.now - landed) / 260) : 0;
+        box.position.z = size / 2 + fall * fall * 520;
+      });
+    });
+  }
+
+  /** The way home: a shrine gate, sealed until every spirit is gathered. */
   private buildGoal() {
     const { level } = this;
     const { x, y } = level.goal;
@@ -572,7 +616,7 @@ export class Scene3D {
     beamTop.position.z = 47;
     const beamLow = inked(new THREE.BoxGeometry(50, 7, 6), red, 1.6);
     beamLow.position.z = 35;
-    // Paper charms on a rope bar the way until the wisps are home.
+    // Paper charms on a rope bar the way until the spirits are home.
     const seal = new THREE.Group();
     const rope = inked(new THREE.BoxGeometry(40, 3, 3), toon("#ffd23f"), 1.2);
     rope.position.z = 26;

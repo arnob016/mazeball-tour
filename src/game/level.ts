@@ -52,6 +52,20 @@ export type Shooter = Point & {
 /** A ray that sweeps round, right through walls. Speed in radians a second. */
 export type Beam = Point & { length: number; speed: number; offset: number };
 
+/**
+ * A small crate that drops onto a circle's outer wall after a while, to help
+ * anyone stuck going round: the ball catches on it and can be carried up. It
+ * never shuts a way; there is room to roll past.
+ */
+export type Crate = Point & {
+  /** Unit vector out from the middle; the crate sits square to it. */
+  ux: number;
+  uy: number;
+  /** The tick it is due. It waits for the ball to get out from under. */
+  at: number;
+  sides: Wall[];
+};
+
 export type Level = {
   id: string;
   name: string;
@@ -87,8 +101,10 @@ export type Level = {
   gust: { period: number; on: number; force: number } | null;
   /** The lights cut out now and then. Looks only. */
   dark: { period: number; off: number } | null;
+  crates: Crate[];
 };
 
+export const CRATE_HALF = 16;
 export const BUMPER_RADIUS = 14;
 export const WALL_RADIUS = 7;
 export const CRUMBLE_RADIUS = 36;

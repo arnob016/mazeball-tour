@@ -11,6 +11,7 @@ import { formatTime, MAX_TICKS, record, type Replay } from "~/game/replay";
 import { Scene3D } from "~/game/scene";
 import { createState, DT, gustAt, HZ, mazeAngle, step, type Input, type State } from "~/game/sim";
 import { roll, sound } from "~/game/sound";
+import { SPIRITS } from "~/game/spirits";
 import type { Run } from "~/game/storage";
 import { seedOf } from "~/game/thumbnail";
 
@@ -33,6 +34,8 @@ type Props = {
   paused: boolean;
   /** Make room for the score column: the floor slides to the left. */
   aside?: boolean;
+  /** A ball picker is showing: on a phone the floor keeps clear of it. */
+  picker?: boolean;
   ghost?: Run;
   timerRef: RefObject<HTMLSpanElement | null>;
   onStart: () => void;
@@ -203,6 +206,15 @@ export function Stage(props: Props) {
           say("CRASH!", "#ffb14a");
           effects.current.puff(at().x, at().y);
         }
+        if (level.crates.some((c) => state.tick === c.at - 2 * HZ)) effects.current.word(0.5, 0.2, "CRATE DROP!", "#ffd23f");
+        if (state.dropped >= 0) {
+          const crate = level.crates[state.dropped]!;
+          const to = scene.project(crate.x, crate.y, mazeAngle(state));
+          sound.knock(500);
+          shake(4);
+          effects.current.puff(to.x, to.y);
+          effects.current.word(to.x, to.y, "THUD!", "#ffb14a");
+        }
         if (state.morphed) {
           sound.morph();
           say(`${BALLS[state.ball].name.toUpperCase()}!`, BALLS[state.ball].body);
@@ -214,8 +226,8 @@ export function Stage(props: Props) {
           onProgress(state.wisps, state.ball);
           sound.wisp();
           const open = count(state.wisps) === level.wisps.length;
-          say(open ? "GATE OPEN!" : "WISP!", "#7ef0ff");
-          ring("#7ef0ff");
+          say(open ? "GATE OPEN!" : "SPIRIT!", SPIRITS[level.stop].color);
+          ring(SPIRITS[level.stop].color);
         }
         if (state.charm && !had.charm) {
           had.charm = true;
@@ -327,7 +339,7 @@ export function Stage(props: Props) {
   const lift = (e: React.PointerEvent) => touches.current.delete(e.pointerId);
 
   // The floor keeps clear of the title, and of the talk box on narrower screens.
-  const field = `absolute inset-x-0 top-0 bottom-0 sm:top-20 max-xl:sm:landscape:bottom-32 short:top-0 short:bottom-0 transition-[translate] duration-500 ${props.aside ? "md:-translate-x-[15%]" : ""}`;
+  const field = `absolute inset-x-0 top-0 bottom-0 max-sm:portrait:top-28 ${props.picker ? "max-sm:portrait:bottom-52" : "max-sm:portrait:bottom-32"} sm:top-20 max-xl:sm:landscape:bottom-32 short:top-0 short:bottom-0 transition-[translate] duration-500 ${props.aside ? "md:-translate-x-[15%]" : ""}`;
 
   return (
     <>

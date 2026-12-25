@@ -6,12 +6,14 @@
 import { BALLS, type BallId, type BallType } from "./balls.ts";
 import {
   BUMPER_RADIUS,
+  CRATE_HALF,
   CRUMBLE_RADIUS,
   HUNTER_RADIUS,
   SHOT_RADIUS,
   WALL_RADIUS,
   WHIRL_RADIUS,
   type Beam,
+  type Crate,
   type Level,
   type Segment,
   type Shooter,
@@ -67,6 +69,7 @@ export type State = {
   onWhirl: boolean;
   hx: number; // where the hunter is
   hy: number;
+  crates: number; // one bit per crate landed
   status: Status;
   cause: Cause | null;
   // Set for one tick, for sound and effects.
@@ -74,6 +77,7 @@ export type State = {
   bumped: number;
   smash: boolean;
   morphed: boolean;
+  dropped: number; // the crate that landed, or -1
   zone: ZoneKind | null;
 };
 
@@ -101,12 +105,14 @@ export function createState(level: Level, ball: BallId = "pom", turnSpeed: numbe
     onWhirl: false,
     hx: level.hunter?.x ?? 0,
     hy: level.hunter?.y ?? 0,
+    crates: 0,
     status: "playing",
     cause: null,
     impact: 0,
     bumped: -1,
     smash: false,
     morphed: false,
+    dropped: -1,
     zone: null,
   };
   // Start already resting on the floor, not dropping onto it.
@@ -280,8 +286,10 @@ function collide(level: Level, s: State, ball: BallType, angle: number, gx: numb
   const reach = ball.radius + WALL_RADIUS;
   let nx = 0;
   let ny = 0;
+  const near = wallsNear(level, s.x, s.y);
+  const walls = s.crates ? near.concat(level.crates.flatMap((c, i) => (s.crates & (1 << i) ? c.sides : []))) : near;
   for (let pass = 0; pass < 2; pass++) {
-    for (const wall of wallsNear(level, s.x, s.y)) {
+    for (const wall of walls) {
       const hit = closest(wall, s.x, s.y);
       if (hit.d >= reach || hit.d === 0 || open(wall, s, ball, angle)) continue;
       const ux = (s.x - hit.x) / hit.d;
@@ -322,6 +330,13 @@ const die = (s: State, cause: Cause) => {
   s.cause = cause;
 };
 
+/** Whether a ball of this size at (x, y) is out from under a crate. */
+function clearOf(c: Crate, x: number, y: number, radius: number) {
+  const u = Math.abs((x - c.x) * c.ux + (y - c.y) * c.uy) - CRATE_HALF;
+  const v = Math.abs((y - c.y) * c.ux - (x - c.x) * c.uy) - CRATE_HALF;
+  return len(Math.max(0, u), Math.max(0, v)) > radius + 3;
+}
+
 /** Advance one tick (1/120 s). Changes the state in place. */
 export function step(level: Level, s: State, input: Input): void {
   if (s.status !== "playing") return;
@@ -332,6 +347,12 @@ export function step(level: Level, s: State, input: Input): void {
   s.bumped = -1;
   s.smash = false;
   s.morphed = false;
+  s.dropped = -1;
+  level.crates.forEach((c, i) => {
+    if (s.tick < c.at || s.crates & (1 << i) || !clearOf(c, s.x, s.y, BALLS[s.ball].radius)) return;
+    s.crates |= 1 << i;
+    s.dropped = i;
+  });
   fall(level, s, mazeAngle(s));
   const ball = BALLS[s.ball];
   const time = s.tick * DT;

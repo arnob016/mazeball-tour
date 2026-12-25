@@ -1,7 +1,7 @@
 import type { BallId } from "./balls.ts";
 import type { Replay } from "./replay.ts";
 
-const KEY = "mazeball-tour-6"; // floors changed: older times do not compare
+const KEY = "mazeball-tour-7"; // crates drop on round floors: older times do not compare
 
 /** A stored best run, for the ghost. */
 export type Run = { replay: Replay; ball: BallId; turnSpeed: number };
