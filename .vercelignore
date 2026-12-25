@@ -1,0 +1,5 @@
+# Keep reference material and local data off the host.
+reference
+*.webm
+db.sqlite
+.env

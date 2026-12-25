@@ -1,0 +1,165 @@
+@import "tailwindcss";
+
+/* A phone held sideways: little height, so floor and panels sit side by side. */
+@custom-variant short (@media (orientation: landscape) and (max-height: 520px));
+
+@theme {
+  --color-paper: #fffdf6;
+  --color-cream: #f4efe0;
+  --color-ink: #1f2130;
+  --color-alarm: #e4361f;
+  --color-sun: #ffd23f;
+  --color-sky: #59c7ee;
+}
+@theme inline {
+  --font-sans: var(--font-body), system-ui, sans-serif;
+  --font-display: var(--font-head), "Arial Black", sans-serif;
+}
+
+html { scroll-behavior: smooth; }
+body {
+  background: var(--color-ink);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-weight: 700;
+  overscroll-behavior: none;
+}
+a, button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--color-alarm); outline-offset: 4px; }
+
+/* The interface is drawn like the floors: ink line, flat colour, and one
+   stepped shadow in the district's colour (--accent). */
+@utility panel {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  border: 3px solid var(--color-ink);
+  border-radius: 4px 20px 4px 20px;
+  box-shadow: 7px 7px 0 var(--accent, var(--color-sun)), 7px 7px 0 3px var(--color-ink);
+}
+
+/* A slanted slab that lifts when you reach for it. */
+@utility btn {
+  position: relative;
+  isolation: isolate;
+  display: inline-block;
+  padding: 0.55rem 1.5rem;
+  font-family: var(--font-display);
+  color: var(--color-ink);
+  text-align: center;
+  transition: transform 0.16s cubic-bezier(0.3, 1.8, 0.5, 1);
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--fill, var(--color-paper));
+    border: 3px solid var(--color-ink);
+    box-shadow: 4px 5px 0 var(--color-ink);
+    transform: skewX(-10deg);
+    transition: background-color 0.12s, box-shadow 0.16s;
+  }
+  &:hover { transform: translate(-2px, -3px) rotate(-1.5deg); --fill: var(--color-sun); }
+  &:hover::before { box-shadow: 7px 9px 0 var(--color-ink); }
+  &:active { transform: translate(3px, 4px); }
+  &:active::before { box-shadow: 0 0 0 var(--color-ink); }
+  &:disabled { opacity: 0.45; cursor: default; transform: none; }
+}
+@utility btn-solid {
+  --fill: var(--color-sun);
+  &:hover { --fill: #fff0a8; }
+}
+
+/* A big choice in a menu. */
+@utility choice {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  width: 100%;
+  padding: 0.5rem 1rem;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  text-align: left;
+  transform: skewX(-8deg);
+  transition: transform 0.16s cubic-bezier(0.3, 1.8, 0.5, 1), background-color 0.12s, color 0.12s;
+  @media (orientation: landscape) and (max-height: 520px) { font-size: 1.1rem; padding-block: 0.2rem; }
+  &::before { content: "▶"; font-size: 0.7em; opacity: 0; transition: opacity 0.12s; }
+  &:hover, &:focus-visible { background: var(--color-ink); color: var(--color-sun); transform: skewX(-8deg) translateX(14px); }
+  &:hover::before, &:focus-visible::before { opacity: 1; }
+}
+
+@utility tag {
+  display: inline-block;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  padding: 0.1rem 0.8rem;
+  transform: skewX(-10deg);
+}
+
+/* Layered manga lettering. */
+@utility logo {
+  font-family: var(--font-display);
+  color: var(--color-paper);
+  -webkit-text-stroke: 0.2em var(--color-ink);
+  paint-order: stroke fill;
+  text-shadow: 0.07em 0.09em 0 var(--color-ink);
+  line-height: 1.02;
+}
+@utility title {
+  font-family: var(--font-display);
+  line-height: 1.08;
+}
+
+/* Screentone. */
+@utility halftone {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Ccircle cx='3' cy='3' r='2' fill='%231f2130' fill-opacity='.14'/%3E%3Ccircle cx='10' cy='10' r='2' fill='%231f2130' fill-opacity='.14'/%3E%3C/svg%3E");
+}
+
+@keyframes fade { from { opacity: 0; } }
+@keyframes drop { from { transform: translateY(-1.4em) rotate(-14deg) scale(1.3); opacity: 0; } 60% { transform: translateY(0.12em) rotate(3deg); opacity: 1; } }
+.drop { display: inline-block; animation: drop 0.55s cubic-bezier(0.3, 0.9, 0.3, 1) both; }
+@keyframes slam { from { transform: scale(3.2) rotate(-24deg); opacity: 0; } 55% { transform: scale(0.88) rotate(-6deg); opacity: 1; } }
+.slam { animation: slam 0.42s cubic-bezier(0.5, 0, 0.3, 1) both; }
+@keyframes slide { from { translate: -40px 0; opacity: 0; } }
+.slide { animation: slide 0.35s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+@keyframes rise { from { translate: 0 30px; opacity: 0; } }
+.rise { animation: rise 0.45s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+@keyframes bob { 50% { translate: 0 -14px; rotate: 1.2deg; } }
+.bob { animation: bob 4.5s ease-in-out infinite; }
+@keyframes hop { 20% { translate: 0 -12px; } 40% { translate: 0 0; } 55% { translate: 0 -6px; } 70% { translate: 0 0; } }
+.hop { animation: hop 0.8s ease-out both; }
+@keyframes beat { 50% { scale: 1.08; } }
+.beat { animation: beat 0.9s ease-in-out infinite; }
+.beat:hover { animation: none; }
+
+/* An ink blade sweeps off every time you arrive somewhere. */
+@keyframes wipe { to { transform: translateX(125%) skewX(-14deg); } }
+.wipe {
+  position: fixed;
+  inset: 0 -20%;
+  z-index: 60;
+  pointer-events: none;
+  background: var(--color-ink);
+  border-inline: 2.5vw solid var(--accent, var(--color-sun));
+  transform: translateX(0) skewX(-14deg);
+  animation: wipe 0.55s 0.08s cubic-bezier(0.7, 0, 0.3, 1) forwards;
+}
+
+/* Each ball moves the way it falls. */
+@keyframes ball-pom { 50% { translate: 0 -26px; rotate: 180deg; } }
+@keyframes ball-goro { 0%, 55% { translate: 0 0; } 75% { translate: 0 -16px; } 86% { translate: 0 0; scale: 1.18 0.82; } }
+@keyframes ball-yurei { 50% { translate: 0 -30px; opacity: 0.45; } }
+@keyframes ball-awa { 33% { translate: 8px -22px; scale: 1.06 0.95; } 66% { translate: -8px -34px; scale: 0.95 1.06; } }
+@keyframes ball-mame { 0%, 100% { translate: 0 0; } 25% { translate: -12px -14px; } 50% { translate: 0 0; } 75% { translate: 12px -14px; } }
+@keyframes ball-pyon { 0%, 100% { translate: 0 0; scale: 1.2 0.8; } 50% { translate: 0 -58px; scale: 0.92 1.1; } }
+.alive-pom { animation: ball-pom 2.2s ease-in-out infinite; }
+.alive-goro { animation: ball-goro 1.9s ease-in infinite; }
+.alive-yurei { animation: ball-yurei 3.6s ease-in-out infinite; }
+.alive-awa { animation: ball-awa 4.4s ease-in-out infinite; }
+.alive-mame { animation: ball-mame 0.9s ease-in-out infinite; }
+.alive-pyon { animation: ball-pyon 1s cubic-bezier(0.3, 0, 0.7, 1) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .drop, .slam, .slide, .rise, .bob, .hop, .beat, [class*="alive-"] { animation: none; }
+  .wipe { display: none; }
+}
