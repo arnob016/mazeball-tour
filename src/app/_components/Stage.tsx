@@ -5,12 +5,12 @@
 import { useEffect, useRef, type RefObject } from "react";
 
 import { BALLS, type BallId } from "~/game/balls";
-import { blackout, Effects, notice, weather } from "~/game/fx";
+import { blackout, Effects, held as heldArrow, notice, weather } from "~/game/fx";
 import type { Level } from "~/game/level";
 import { formatTime, MAX_TICKS, record, type Replay } from "~/game/replay";
 import { Scene3D } from "~/game/scene";
 import { createState, DT, gustAt, HZ, mazeAngle, step, type Input, type State } from "~/game/sim";
-import { roll, sound } from "~/game/sound";
+import { roll, sfx, sound } from "~/game/sound";
 import { SPIRITS } from "~/game/spirits";
 import type { Run } from "~/game/storage";
 import { seedOf } from "~/game/thumbnail";
@@ -129,8 +129,15 @@ export function Stage(props: Props) {
     let had = { wisps: 0, charm: false, lit: false, zone: null as State["zone"] };
     // Where things were one tick ago, to draw smoothly between physics ticks.
     let before = { x: 0, y: 0, angle: 0 };
+    // After a retry the floor swings back upright instead of jumping there.
+    let shownAngle = 0;
+    let swing = 0;
+    let swingLevel: Level | null = null;
 
     const calm = effects.current.calm;
+    const buzz = (pattern: number | number[]) => {
+      if (!calm && sfx.on && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(pattern);
+    };
     const shake = (force: number) => {
       if (calm) return;
       const k = Math.min(11, force);
@@ -162,6 +169,8 @@ export function Stage(props: Props) {
 
       if (seen !== run.state) {
         seen = run.state;
+        swing = !calm && swingLevel === level ? Math.atan2(Math.sin(shownAngle), Math.cos(shownAngle)) : 0;
+        swingLevel = level;
         had = { wisps: 0, charm: false, lit: false, zone: null };
         before = { x: seen.x, y: seen.y, angle: 0 };
         owed = 0;
@@ -191,8 +200,12 @@ export function Stage(props: Props) {
         const ring = (color: string) => effects.current.ring(at().x, at().y, color);
         if (state.impact > 60 && now - lastKnock > 110) {
           sound.knock(state.impact);
-          if (state.impact > 330) shake(state.impact / 90);
-          if (state.impact > 520 && state.bumped < 0) say("BONK", "#ffd23f");
+          // Only a real slam shakes: the ball lands hard every couple of seconds.
+          if (state.impact > 560) {
+            shake((state.impact - 400) / 60);
+            buzz(12);
+          }
+          if (state.impact > 760 && state.bumped < 0) say("BONK", "#ffd23f");
           lastKnock = now;
         }
         if (state.bumped >= 0) {
@@ -202,7 +215,8 @@ export function Stage(props: Props) {
         }
         if (state.smash) {
           sound.smash();
-          shake(11);
+          shake(8);
+          buzz(25);
           say("CRASH!", "#ffb14a");
           effects.current.puff(at().x, at().y);
         }
@@ -274,7 +288,8 @@ export function Stage(props: Props) {
         if (status === "dead") {
           sound.lose();
           run.ended = now;
-          shake(11);
+          shake(7);
+          buzz([30, 40, 30]);
           effects.current.puff(at().x, at().y);
           say(OUCH[state.cause ?? "time"], "#ff5a3d");
           onEnd(state, run.replay);
@@ -294,8 +309,10 @@ export function Stage(props: Props) {
 
       const t = playing ? Math.min(1, owed * HZ) : 1;
       const angle = mazeAngle(state);
+      shownAngle = before.angle + (angle - before.angle) * t;
+      swing *= Math.exp(-dt / 0.07);
       scene.render({
-        angle: before.angle + (angle - before.angle) * t,
+        angle: shownAngle + swing,
         x: before.x + (state.x - before.x) * t,
         y: before.y + (state.y - before.y) * t,
         state,
@@ -304,6 +321,7 @@ export function Stage(props: Props) {
         ended: (now - run.ended) / 1000,
       });
       effects.current.draw(fx, fxCanvas.width, fxCanvas.height, dt);
+      if (touches.current.size && input !== 0) heldArrow(fx, fxCanvas.width, fxCanvas.height, input);
       // Weather and the dark go under the comic words drawn above.
       fx.globalCompositeOperation = "destination-over";
       const time = state.tick * DT;

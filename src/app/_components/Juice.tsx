@@ -23,7 +23,8 @@ export function CountUp({ value, format }: { value: number; format: (n: number) 
     let last = 0;
     const from = performance.now();
     const step = (now: number) => {
-      const t = Math.min(1, (now - from) / 750);
+      // The first frame can be stamped a hair before the effect ran.
+      const t = Math.min(1, Math.max(0, (now - from) / 750));
       setShown(Math.round(value * (1 - (1 - t) ** 3)));
       if (now - last > 55 && t < 1) {
         last = now;

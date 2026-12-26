@@ -16,6 +16,7 @@ export function thumbnail(level: Level, ball: BallId, size = 640) {
       canvas = document.createElement("canvas");
       scene = new Scene3D(canvas);
       scene.lively = false;
+      scene.margin = 84;
       scene.resize(size, size);
     }
     scene.setLevel(level, seedOf(level.id));

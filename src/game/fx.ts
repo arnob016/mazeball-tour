@@ -10,7 +10,7 @@ type Effect =
   | { kind: "ring"; x: number; y: number; color: string };
 
 const BURST = ["#f688d8", "#7ee8f5", "#f9e75a", "#9cf56a", "#bc8cf5", "#ff9a2b"];
-const LIFE = { oval: 0.8, lines: 0.5, word: 0.75, puff: 0.45, ring: 0.4 };
+const LIFE = { oval: 0.8, lines: 0.5, word: 0.65, puff: 0.45, ring: 0.4 };
 
 export class Effects {
   private list: (Effect & { age: number })[] = [];
@@ -26,8 +26,11 @@ export class Effects {
   }
 
   word(x: number, y: number, text: string, color: string) {
-    const inside = (v: number) => Math.min(0.9, Math.max(0.1, v));
-    this.add({ kind: "word", x: inside(x), y: inside(y - 0.07), text, color, tilt: (Math.random() - 0.5) * 0.35 });
+    // Above the ball, or under it near the top where the floor's title is; and
+    // never two on top of each other.
+    const at = { x: Math.min(0.85, Math.max(0.15, x)), y: Math.min(0.88, y < 0.34 ? y + 0.11 : y - 0.09) };
+    this.list = this.list.filter((e) => e.kind !== "word" || Math.abs(e.x - at.x) > 0.3 || Math.abs(e.y - at.y) > 0.12);
+    this.add({ kind: "word", ...at, text, color, tilt: (Math.random() - 0.5) * 0.25 });
   }
 
   puff = (x: number, y: number) => this.add({ kind: "puff", x, y });
@@ -82,14 +85,14 @@ export class Effects {
         c.translate(e.x * width, (e.y - t * 0.03) * height);
         c.rotate(e.tilt);
         c.scale(pop, pop);
-        c.font = `900 ${Math.round(size * 0.075)}px "Arial Black", sans-serif`;
+        c.font = `900 ${Math.round(size * 0.058)}px "Arial Black", sans-serif`;
         c.textAlign = "center";
         c.lineJoin = "round";
         c.strokeStyle = INK;
-        c.lineWidth = size * 0.028;
+        c.lineWidth = size * 0.022;
         c.strokeText(e.text, 0, 0);
         c.strokeStyle = "#fdfcfb";
-        c.lineWidth = size * 0.014;
+        c.lineWidth = size * 0.01;
         c.strokeText(e.text, 0, 0);
         c.fillStyle = e.color;
         c.fillText(e.text, 0, 0);
@@ -156,6 +159,28 @@ export function weather(c: CanvasRenderingContext2D, width: number, height: numb
       } else c.fill();
     }
   }
+  c.restore();
+}
+
+/** Which side a finger is holding: an arrow at that edge. -1 left, 1 right. */
+export function held(c: CanvasRenderingContext2D, width: number, height: number, side: number) {
+  const size = Math.min(width, height);
+  const x = side < 0 ? size * 0.07 : width - size * 0.07;
+  const y = height * 0.62;
+  const s = size * 0.05;
+  c.save();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.lineJoin = "round";
+  c.strokeStyle = INK;
+  c.fillStyle = "#ffd23f";
+  c.lineWidth = size * 0.012;
+  c.beginPath();
+  c.moveTo(x + side * s, y);
+  c.lineTo(x - side * s * 0.6, y - s);
+  c.lineTo(x - side * s * 0.6, y + s);
+  c.closePath();
+  c.stroke();
+  c.fill();
   c.restore();
 }
 

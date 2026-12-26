@@ -190,7 +190,120 @@ export function topTexture(stop: StopId, seed: number) {
         circle(x + 72, y + 32, 8);
       }
     }
+    emblem(c, stop);
   });
+}
+
+/** One big painted mark in the middle, different in every district. It stays
+ * faint: walls and hazards have to read over it. */
+function emblem(c: CanvasRenderingContext2D, stop: StopId) {
+  c.save();
+  c.translate(512, 512);
+  c.lineCap = c.lineJoin = "round";
+  c.lineWidth = 26;
+  const paint = (color: string, alpha: number) => {
+    c.fillStyle = c.strokeStyle = color;
+    c.globalAlpha = alpha;
+  };
+  const dot = (x: number, y: number, r: number, fill = true) => {
+    c.beginPath();
+    c.arc(x, y, r, 0, TAU);
+    if (fill) c.fill();
+    else c.stroke();
+  };
+  const shape = (points: number[], fill = true) => {
+    c.beginPath();
+    for (let i = 0; i < points.length; i += 2) c.lineTo(points[i]!, points[i + 1]!);
+    c.closePath();
+    if (fill) c.fill();
+    else c.stroke();
+  };
+  const star = (tips: number, outer: number, inner: number) =>
+    shape(Array.from({ length: tips * 2 }, (_, i) => {
+      const a = (i / (tips * 2)) * TAU - Math.PI / 2;
+      const d = i % 2 ? inner : outer;
+      return [Math.cos(a) * d, Math.sin(a) * d];
+    }).flat());
+
+  if (stop === "rooftop") {
+    paint("#fdf6e6", 0.55);
+    star(5, 150, 66);
+  } else if (stop === "arcade") {
+    // A giant pixel heart.
+    paint("#e8457a", 0.5);
+    ["0110110", "1111111", "1111111", "0111110", "0011100", "0001000"].forEach((row, y) =>
+      [...row].forEach((on, x) => on === "1" && c.fillRect(x * 58 - 203, y * 58 - 174, 52, 52)),
+    );
+  } else if (stop === "festival") {
+    paint("#ffd97a", 0.34);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * TAU - Math.PI / 2;
+      dot(Math.cos(a) * 150, Math.sin(a) * 150, 100);
+    }
+    paint("#9c453b", 0.9);
+    dot(0, 0, 62);
+  } else if (stop === "reef") {
+    paint("#fff3df", 0.55);
+    c.lineWidth = 46;
+    c.beginPath();
+    for (let t = 0; t <= 1; t += 0.01) c.lineTo(Math.cos(t * 15) * (16 + t * 270), Math.sin(t * 15) * (16 + t * 270));
+    c.stroke();
+  } else if (stop === "onsen") {
+    // The sign of a hot bath.
+    paint("#7fa8c4", 0.4);
+    c.lineWidth = 38;
+    c.beginPath();
+    c.ellipse(0, 90, 220, 120, 0, -0.25, Math.PI + 0.25);
+    c.stroke();
+    for (const x of [-100, 0, 100]) {
+      c.beginPath();
+      c.moveTo(x, 90);
+      c.bezierCurveTo(x - 60, 0, x + 60, -80, x, -190);
+      c.stroke();
+    }
+  } else if (stop === "inferno") {
+    // A horned mask.
+    paint("#ffb03a", 0.2);
+    shape([-190, -250, -60, -130, 60, -130, 190, -250, 170, -40, 210, 60, 90, 210, -90, 210, -210, 60, -170, -40]);
+    paint("#2a1216", 0.45);
+    shape([-130, -40, -30, 10, -110, 40]);
+    shape([130, -40, 30, 10, 110, 40]);
+    shape([-110, 100, -55, 150, 0, 105, 55, 150, 110, 100, 60, 185, -60, 185]);
+  } else if (stop === "frost") {
+    paint("#59a8cc", 0.34);
+    for (let i = 0; i < 6; i++) {
+      c.save();
+      c.rotate((i / 6) * TAU);
+      c.fillRect(-13, -300, 26, 300);
+      for (const y of [-140, -225]) shape([-70, y - 55, 0, y, 70, y - 55, 70, y - 26, 0, y + 30, -70, y - 26]);
+      c.restore();
+    }
+  } else if (stop === "abyss") {
+    // Something large looking up.
+    paint("#7ef0c8", 0.14);
+    c.beginPath();
+    c.moveTo(-320, 0);
+    c.quadraticCurveTo(0, -260, 320, 0);
+    c.quadraticCurveTo(0, 260, -320, 0);
+    c.fill();
+    paint("#ffd23f", 0.26);
+    dot(0, 0, 118);
+    paint("#061a24", 0.6);
+    c.beginPath();
+    c.ellipse(0, 0, 34, 108, 0, 0, TAU);
+    c.fill();
+  } else if (stop === "doom") {
+    // The clock face has split.
+    paint("#c9e03a", 0.24);
+    shape([-40, -420, 70, -170, -30, -40, 90, 90, -20, 210, 40, 420, -5, 420, -70, 215, 25, 95, -95, -40, 15, -175, -85, -420]);
+  } else {
+    paint("#59e3ff", 0.16);
+    shape([0, -290, 251, 145, -251, 145], false);
+    shape([0, 290, -251, -145, 251, -145], false);
+    paint("#ffb14a", 0.35);
+    dot(0, 0, 66);
+  }
+  c.restore();
 }
 
 /** Patterns laid over a stretch of floor. */

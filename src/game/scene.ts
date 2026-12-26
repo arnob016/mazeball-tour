@@ -1,7 +1,6 @@
 // The 3D picture: a floating maze floor seen from a low angle, raised walls,
 // district scenery around it. Reads the game state; changes nothing.
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 import { BALLS, type BallId } from "./balls.ts";
 import { drawShine, MARK, SEE_THROUGH } from "./ballArt.ts";
@@ -9,14 +8,17 @@ import { BUMPER_RADIUS, CRATE_HALF, CRUMBLE_RADIUS, WALL_RADIUS, type Level, typ
 import { canvasTexture, crackTexture, paperTexture, stripeTexture, swirlTexture, topTexture, zoneTexture } from "./paint.ts";
 import { buildHazards } from "./hazards.ts";
 import { decorate } from "./props.ts";
+import { buildShell } from "./shell.ts";
 import { compassOpen, DT, gloomAt, timedOn, type State } from "./sim.ts";
 import { SPIRITS, type Dot } from "./spirits.ts";
 import { INK, THEMES } from "./theme.ts";
-import { disc, disposeScene, flat, ink, inked, toon } from "./toon.ts";
+import { batch, disc, disposeScene, flat, ink, inked, toon } from "./toon.ts";
 
 const HEIGHT = 26; // walls
 const SLAB = 62; // thickness of the floor
 const FOV = 28;
+const LOOK = 1.12; // the ball is drawn a little bigger than it collides, to be found at a glance
+const DROP = 22; // how far the view leans down to take in the underside
 const TILT = (23 * Math.PI) / 180;
 
 /** What to draw this frame. Positions are in board units. */
@@ -32,24 +34,6 @@ export type View = {
 };
 
 const length = (s: Segment) => Math.hypot(s.bx - s.ax, s.by - s.ay);
-const heading = (s: Segment) => Math.atan2(-(s.by - s.ay), s.bx - s.ax);
-
-/** A box lying along a segment, standing from z to z + height. */
-function beam(s: Segment, thick: number, height: number, z = 0, extra = thick) {
-  const g = new THREE.BoxGeometry(length(s) + extra, thick, height);
-  g.rotateZ(heading(s));
-  g.translate((s.ax + s.bx) / 2, -(s.ay + s.by) / 2, z + height / 2);
-  return g;
-}
-
-/** Many boxes drawn as one mesh, with one ink outline round them all. */
-function batch(group: THREE.Group, items: Segment[], material: THREE.Material, thick: number, height: number, z = 0, line = 2.2) {
-  if (!items.length) return;
-  const mesh = new THREE.Mesh(mergeGeometries(items.map((s) => beam(s, thick, height, z))), material);
-  mesh.castShadow = mesh.receiveShadow = true;
-  group.add(mesh);
-  if (line) group.add(new THREE.Mesh(mergeGeometries(items.map((s) => beam(s, thick + line * 2, height + line * 2, z - line, thick + line * 2))), ink));
-}
 
 function arrowShape(size: number) {
   return new THREE.Shape(
@@ -72,6 +56,9 @@ export class Scene3D {
   private size = { width: 1, height: 1 };
   /** Off for still pictures: no drop-in, no bobbing. */
   lively = true;
+  /** Room left round the floor, in board units. A canvas with nothing beside
+   * it needs more, or the scenery is cut off at its edges. */
+  margin = 34;
   private born = -1;
   private ballAt = { x: 0, y: 0 };
 
@@ -97,9 +84,10 @@ export class Scene3D {
     // Room for the whole floor however it is turned.
     const radius = Math.max(260, this.level?.reach ?? 470);
     const fill = aspect < 1 ? 1 : 0.97; // wide screens keep a sliver for the interface
-    const distance = Math.max((radius + 24) / (half * fill), (radius + 16) / (half * aspect));
+    // More room up and down than across: the floor's thickness hangs below it.
+    const distance = Math.max((radius + this.margin + DROP) / (half * fill), (radius + this.margin - 10) / (half * aspect));
     this.camera.position.set(0, -Math.sin(TILT) * distance, Math.cos(TILT) * distance);
-    this.camera.lookAt(0, -10, -16);
+    this.camera.lookAt(0, -10 - DROP, -16);
     this.camera.updateProjectionMatrix();
   }
 
@@ -126,6 +114,11 @@ export class Scene3D {
     this.scene.add(sun, this.board);
     this.buildFloor(seed);
     this.buildWalls();
+    const shell = buildShell(level, seed, SLAB, HEIGHT);
+    this.board.add(shell.group);
+    // The collar's blinking and floating stop for people who ask for less motion.
+    const still = !this.lively || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.moves.push((view) => shell.move(still ? 0 : view.now, view.angle));
     this.buildZones();
     this.buildFittings();
     this.buildCrates();
@@ -717,7 +710,7 @@ export class Scene3D {
       // through); its outline comes with the shine instead.
       const clear = SEE_THROUGH[id];
       if (clear) material.opacity = clear;
-      mesh = inked(new THREE.SphereGeometry(type.radius + 1, 32, 24), material, clear ? 0 : 2.4);
+      mesh = inked(new THREE.SphereGeometry(type.radius + 1, 32, 24), material, clear ? 0 : 3);
       onTop(mesh, 13);
       bodies.set(id, mesh);
       ball.add(mesh);
@@ -753,6 +746,8 @@ export class Scene3D {
     const dust = Array.from({ length: 24 }, (_, i) => ({ mesh: speck(i % 2 ? "#fffdf6" : "#ffe9a8", 10), born: -1000, x: 0, y: 0, dx: 0, dy: 0 }));
     let nextDust = 0;
     let was = { vx: 0, vy: 0, tick: 0 };
+    let back = -1000; // when the ball last reappeared at the start
+    const calm = !this.lively || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let hit = { at: -1000, angle: 0, force: 0 };
     const axis = new THREE.Vector3();
     const spin = new THREE.Quaternion();
@@ -772,6 +767,15 @@ export class Scene3D {
         z += 14 * t;
       }
       if (state.status === "dead" && state.cause === "fall") scale = Math.max(0.05, 1 - view.ended * 2.4);
+      // A ball that is burned, zapped or caught is thrown up the screen, then gone.
+      if (state.status === "dead" && state.cause === "lava") scale = Math.max(0.05, 1 - view.ended * 1.5);
+      else if (state.status === "dead" && state.cause !== "fall" && state.cause !== "gloom" && !calm) {
+        const t = Math.min(1, view.ended / 0.6);
+        const hop = Math.sin(t * Math.PI) * 90;
+        x -= Math.sin(view.angle) * hop;
+        y -= Math.cos(view.angle) * hop;
+        scale = t < 0.5 ? 1 + t * 0.7 : Math.max(0.05, 1.35 - (t - 0.5) * 2.6);
+      }
       // Roll by the distance covered.
       const dx = x - this.last.x;
       const dy = y - this.last.y;
@@ -785,9 +789,11 @@ export class Scene3D {
       for (const mesh of bodies.values()) mesh.visible = mesh === now;
       this.ballAt = { x, y };
       if (state.tick < was.tick) {
+        back = view.now;
         was = { vx: 0, vy: 0, tick: 0 };
         past.length = 0;
       }
+      if (state.tick === 0) was = { vx: 0, vy: 0, tick: 0 };
       if (state.tick !== was.tick) {
         const jx = state.vx - was.vx;
         const jy = state.vy - was.vy;
@@ -810,7 +816,7 @@ export class Scene3D {
         puff.mesh.position.set(puff.x + puff.dx * t * 34, puff.y + puff.dy * t * 34, 14);
         puff.mesh.scale.setScalar(6 * (1 - t) + 1);
       }
-      const fast = Math.min(1, Math.max(0, (Math.hypot(state.vx, state.vy) - 190) / 300)) * (state.status === "playing" ? 1 : 0);
+      const fast = Math.min(1, Math.max(0, (Math.hypot(state.vx, state.vy) - 100) / 260)) * (state.status === "playing" ? 1 : 0);
       trail.forEach((ghostly, k) => {
         const spot = past[k + 1];
         ghostly.visible = !!spot && fast > 0;
@@ -818,8 +824,12 @@ export class Scene3D {
         ghostly.position.set(spot.x, -spot.y, z - 2);
         ghostly.scale.setScalar(r * (1 - (k + 1) / 12));
         ghostly.material.color.set(type.body);
-        ghostly.material.opacity = fast * 0.5 * (1 - k / trail.length);
+        ghostly.material.opacity = fast * 0.75 * (1 - k / trail.length);
       });
+      // Pop back in after a retry, overshooting a touch.
+      const pop = Math.min(1, (view.now - back) / 280);
+      if (!calm && pop < 1) scale *= 1 + 2.7 * (pop - 1) ** 3 + 1.7 * (pop - 1) ** 2;
+      scale *= LOOK;
       const wobble = Math.max(0, 1 - (view.now - hit.at) / 220);
       const squish = Math.sin(wobble * Math.PI) * 0.3 * hit.force;
       ball.rotation.z = squish ? hit.angle : 0;

@@ -1,5 +1,7 @@
 // Cel-shaded building blocks: stepped light, ink outlines.
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import type { Segment } from "./level.ts";
 import { INK } from "./theme.ts";
 
 const ramp = (() => {
@@ -37,6 +39,26 @@ export function inked(geometry: THREE.BufferGeometry, material: THREE.Material |
   return mesh;
 }
 
+const long = (s: Segment) => Math.hypot(s.bx - s.ax, s.by - s.ay);
+const heading = (s: Segment) => Math.atan2(-(s.by - s.ay), s.bx - s.ax);
+
+/** A box lying along a segment, standing from z to z + height. */
+function beam(s: Segment, thick: number, height: number, z = 0, extra = thick) {
+  const g = new THREE.BoxGeometry(long(s) + extra, thick, height);
+  g.rotateZ(heading(s));
+  g.translate((s.ax + s.bx) / 2, -(s.ay + s.by) / 2, z + height / 2);
+  return g;
+}
+
+/** Many boxes drawn as one mesh, with one ink outline round them all. */
+export function batch(group: THREE.Group, items: Segment[], material: THREE.Material, thick: number, height: number, z = 0, line = 2.2) {
+  if (!items.length) return;
+  const mesh = new THREE.Mesh(mergeGeometries(items.map((s) => beam(s, thick, height, z))), material);
+  mesh.castShadow = mesh.receiveShadow = true;
+  group.add(mesh);
+  if (line) group.add(new THREE.Mesh(mergeGeometries(items.map((s) => beam(s, thick + line * 2, height + line * 2, z - line, thick + line * 2))), ink));
+}
+
 /** A thick ink line through points. */
 export function inkLine(points: THREE.Vector3[], width: number, closed = true) {
   const curve = new THREE.CatmullRomCurve3(points, closed, "centripetal");
@@ -52,6 +74,7 @@ export function disposeScene(scene: THREE.Scene) {
     if (!(object instanceof THREE.Mesh)) return;
     const mesh = object as THREE.Mesh;
     mesh.geometry.dispose();
+    if (object instanceof THREE.InstancedMesh) object.dispose(); // its per-copy buffers
     for (const material of [mesh.material].flat()) {
       if (material === ink || material === inkFront) continue;
       (material as THREE.MeshBasicMaterial).map?.dispose();

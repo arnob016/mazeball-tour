@@ -249,7 +249,7 @@ export function Endless({ daily }: { daily?: string }) {
           <h1 className="logo -rotate-3 text-6xl sm:text-7xl short:text-5xl" style={{ color: "var(--color-sun)" }}>
             <Falling text={title} />
           </h1>
-          <p className="tag short:text-xs">{daily ? `${daily.slice(6)}: same floors for everyone` : "New floors every run. How high can you go?"}</p>
+          <p className="tag short:justify-self-center short:text-xs">{daily ? `${daily.slice(6)}: same floors for everyone` : "New floors every run. How high can you go?"}</p>
           <div className="panel rise space-y-3 px-5 py-4 short:col-start-2 short:row-span-3 short:row-start-1 short:space-y-2 short:py-2 max-sm:order-1">
             <p className="text-sm">
               <span className="text-xl text-alarm">{"♥".repeat(HEARTS)}</span>
@@ -317,7 +317,7 @@ export function Endless({ daily }: { daily?: string }) {
         ) : null}
       </Clock>
 
-      <Title accent={THEMES[stop].accent} place={`${title} · ${DISTRICTS[stop].name}`} name={`Floor ${floor + 1}`} className="top-32 lg:top-4 short:top-1" />
+      <Title accent={THEMES[stop].accent} place={`${title} · ${DISTRICTS[stop].name}`} name={`Floor ${floor + 1}`} className="top-32 lg:top-4 short:left-3 short:top-36 short:translate-x-0 short:!text-left [@media(max-height:700px)]:portrait:[&>p]:hidden" />
 
       <nav className={`absolute right-3 top-3 flex gap-3 sm:right-6 sm:top-5 max-lg:flex-col max-lg:gap-2 max-lg:text-sm short:top-2 short:gap-1 max-sm:portrait:flex-row max-sm:portrait:gap-1.5 max-sm:portrait:text-xs max-sm:portrait:[&>.btn]:px-2.5 ${phase === "over" || phase === "cleared" ? "hidden" : ""}`}>
         <Link className="btn" href="/">Home</Link>
@@ -341,7 +341,7 @@ export function Endless({ daily }: { daily?: string }) {
       ) : null}
       {(phase === "playing" || phase === "dead") && !paused ? <ControlsBar /> : null}
       {(phase === "playing" || phase === "dead") && shout && !paused ? (
-        <Host key={shout} stop={stop} line={shout} className="pointer-events-none absolute bottom-3 left-3 max-w-80" />
+        <Host key={shout} stop={stop} line={shout} className="pointer-events-none absolute bottom-3 left-3 max-w-80 [@media(pointer:coarse)]:portrait:bottom-12" />
       ) : null}
 
       {paused ? (
@@ -376,7 +376,7 @@ export function Endless({ daily }: { daily?: string }) {
 
       {phase === "over" ? (
         <Sheet>
-          <p className="logo -rotate-4 text-6xl">
+          <p className="logo -rotate-4 whitespace-nowrap text-5xl sm:text-6xl">
             <Falling text="Run over" />
           </p>
           <div className="panel rise px-4 py-4">

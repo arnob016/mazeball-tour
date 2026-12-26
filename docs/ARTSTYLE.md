@@ -23,7 +23,26 @@ chevrons, swirl portals, side turn-speed slider or unlockable ball skins.
 - Every wall kind must read at a glance from above: cracked plaster, cream
   lattice screen, bamboo bars, low striped fence, black gap with yellow edges,
   red and blue shutters, yellow compass door with arrow, swinging flap.
-- The ball is always drawn on top, so a wall never hides it.
+- The ball is always drawn on top, so a wall never hides it. It is drawn a
+  little bigger than it collides. No ring or halo round it: tried on
+  2026-12-26, the user found it a weird outline.
+- Each district's maze is its own object (`shell.ts`): a collar round the
+  edge, things hanging off it, trim along the wall tops, a faint emblem in the
+  middle of the floor (`paint.ts`), two tiers and a hard shadow underneath.
+  Trim stays within the wall's own width, so what you see is what you hit.
+
+| District | Collar | Wall trim |
+|---|---|---|
+| Homeroom Heights | brick parapet, coping stones | painted dashes |
+| Oni Furnace | black spikes, lava seam | rocks |
+| Neon Arcade Street | chasing bulbs | lit strips |
+| Yuletide Peak | snow, icicles, fairy lights | candy-cane stripes |
+| Lantern Festival | red lacquer, lanterns | roof tiles |
+| Midnight Trench | brass porthole, bolts | glowing beads |
+| Glasswater Aquarium | sand, shells, coral | coral knobs |
+| Snowcap Springs | plank deck, stones | snow lumps |
+| Last Hour | clock notches, loose stones | cracks |
+| The Psychic Rift | hovering crystals | amber studs |
 
 ## The six balls (`balls.ts`, `ballArt.ts`)
 

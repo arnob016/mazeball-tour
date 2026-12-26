@@ -20,6 +20,7 @@ export function Demo({ className = "", onFloor }: { className?: string; onFloor:
   useEffect(() => {
     const canvas = ref.current!;
     const scene = new Scene3D(canvas);
+    scene.margin = 84; // nothing beside this canvas, so fit the scenery in
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let visible = true;
     const watch = new IntersectionObserver(([entry]) => (visible = entry!.isIntersecting));

@@ -39,16 +39,16 @@ export function Results({ stop, level, par, hasCharm, result, children }: Props)
 
       <div className="panel rise relative px-5 pb-4 pt-5 short:pb-2 short:pt-3" style={{ animationDelay: "0.15s", "--accent": accent } as React.CSSProperties}>
         <span className="tag absolute -top-3 left-4 text-xs" style={{ background: accent }}>{level}</span>
-        <p className="font-display text-5xl tabular-nums short:text-3xl">
+        <p className="font-display text-5xl tabular-nums max-[400px]:text-4xl short:text-3xl">
           <CountUp value={result.ticks} format={formatTime} />
         </p>
         {result.newBest ? <p className="slam tag mt-1 text-sm" style={{ animationDelay: "1.1s", background: "var(--color-alarm)" }}>New best!</p> : null}
 
-        <div className="mt-3 flex items-center justify-center gap-5 short:mt-1">
-          <div className="slam grid size-28 shrink-0 place-items-center short:size-20 rounded-full border-4 border-ink" style={{ animationDelay: "0.85s", background: rank?.color ?? "#8b8f9c" }}>
+        <div className="mt-3 flex items-center justify-center gap-5 max-[400px]:gap-3 short:mt-1">
+          <div className="slam grid size-28 shrink-0 place-items-center max-[400px]:size-20 short:size-20 rounded-full border-4 border-ink" style={{ animationDelay: "0.85s", background: rank?.color ?? "#8b8f9c" }}>
             <span className="logo text-6xl short:text-4xl" aria-label={`Rank ${rank?.name ?? "C"}`}>{rank?.name ?? "C"}</span>
           </div>
-          <ul className="space-y-1 text-left text-sm tabular-nums">
+          <ul className="space-y-1 text-left text-sm tabular-nums max-[400px]:text-xs">
             {rankTimes(par).map((r, i) => (
               <li key={r.name} className="slide flex items-center gap-2" style={{ animationDelay: `${0.4 + i * 0.12}s`, opacity: result.ticks <= r.ticks ? 1 : 0.4 }}>
                 <span className="grid size-5 place-items-center border-2 border-ink font-display text-xs text-paper" style={{ background: r.color }}>{r.name}</span>

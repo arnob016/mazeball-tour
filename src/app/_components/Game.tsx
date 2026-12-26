@@ -207,14 +207,18 @@ export function Game({ levelId }: { levelId: string }) {
       <Clock timerRef={timerRef} accent={THEMES[stop].accent}>
         <span className="block text-xs sm:text-sm">
           Try {attempt}
-          {best ? ` · Best ${formatTime(best)}` : ""}
+          {best ? (
+            <span className="max-sm:block">
+              <span className="max-sm:hidden"> · </span>Best {formatTime(best)}
+            </span>
+          ) : null}
         </span>
         <span className="block text-xs">
           <Spirits stop={stop} total={level.wisps.length} got={now.wisps.toString(2).replaceAll("0", "").length} />
         </span>
       </Clock>
 
-      <Title accent={THEMES[stop].accent} place={`${district.name} ${number}/6`} name={level.name} className="top-28 lg:top-4 short:top-1" />
+      <Title accent={THEMES[stop].accent} place={`${district.name} ${number}/6`} name={level.name} className="top-28 lg:top-4 short:left-3 short:top-36 short:translate-x-0 short:!text-left [@media(max-height:700px)]:portrait:[&>p]:hidden" />
 
       <nav className={`absolute right-3 top-3 flex gap-3 sm:right-6 sm:top-5 max-lg:flex-col max-lg:gap-2 max-lg:text-sm short:top-2 short:gap-1 max-sm:portrait:flex-row max-sm:portrait:gap-1.5 max-sm:portrait:text-xs max-sm:portrait:[&>.btn]:px-2.5 ${phase === "won" ? "hidden" : ""}`}>
         <Link className="btn" href="/">Home</Link>
@@ -238,7 +242,7 @@ export function Game({ levelId }: { levelId: string }) {
       ) : null}
       {(phase === "playing" || phase === "dead") && !paused ? <ControlsBar /> : null}
       {(phase === "playing" || phase === "dead") && shout && !paused ? (
-        <Host key={shout} stop={stop} line={shout} className="pointer-events-none absolute bottom-3 left-3 max-w-80" />
+        <Host key={shout} stop={stop} line={shout} className="pointer-events-none absolute bottom-3 left-3 max-w-80 [@media(pointer:coarse)]:portrait:bottom-12" />
       ) : null}
 
       {paused ? (
@@ -261,11 +265,11 @@ export function Game({ levelId }: { levelId: string }) {
       ) : null}
 
       {phase === "won" && result ? <Results stop={stop} level={level.name} par={par} result={result} hasCharm={!!level.charm}>
-        <div className="rise flex justify-center gap-4" style={{ animationDelay: "1.3s" }}>
+        <div className="rise flex justify-center gap-4 max-sm:gap-3 max-sm:text-sm [&>*]:whitespace-nowrap max-sm:[&>.btn]:px-4" style={{ animationDelay: "1.3s" }}>
           <Link className="btn" onPointerEnter={blip} href="/">Home</Link>
-          <button className="btn" onPointerEnter={blip} onClick={retry}>Again<span className="max-md:hidden"> (R)</span></button>
+          <button className="btn" onPointerEnter={blip} onClick={retry}>Again<span className="max-md:hidden short:hidden"> (R)</span></button>
           {next ? (
-            <Link className="btn btn-solid" onPointerEnter={blip} href={`/play/${next.level.id}`}>Next floor<span className="max-md:hidden"> (Enter)</span></Link>
+            <Link className="btn btn-solid" onPointerEnter={blip} href={`/play/${next.level.id}`}>Next floor<span className="max-md:hidden short:hidden"> (Enter)</span></Link>
           ) : (
             <Link className="btn btn-solid" onPointerEnter={blip} href="/#map">Town map</Link>
           )}

@@ -69,7 +69,7 @@ export function Spirits({ stop, total, got }: { stop: StopId; total: number; got
 /** The host talks before the run, with a word on the ball you have chosen. */
 export function Dialogue({ stop, line, ball, children }: { stop: StopId; line: string; ball: BallId; children?: React.ReactNode }) {
   return (
-    <div className="pointer-events-none absolute bottom-3 left-1/2 w-[min(36rem,94vw)] -translate-x-1/2 xl:left-5 xl:w-[23rem] xl:translate-x-0 short:left-3 short:w-[min(15rem,30vw)] short:translate-x-0">
+    <div className="pointer-events-none absolute bottom-3 left-1/2 w-[min(36rem,94vw)] -translate-x-1/2 xl:left-5 xl:w-[clamp(17rem,calc(50vw-50dvh),23rem)] xl:translate-x-0 short:left-3 short:w-[min(15rem,30vw)] short:translate-x-0">
       {children}
       <Host stop={stop} line={line} />
       <p className="tag mt-2 ml-2 text-xs max-sm:hidden short:hidden">
