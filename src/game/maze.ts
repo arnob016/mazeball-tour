@@ -4,7 +4,9 @@
 import type { Point, Segment } from "./level.ts";
 import { PI, dcos, dsin, len } from "./math.ts";
 
-export type Shape = "square" | "tall" | "diamond" | "cross" | "isle" | "hex" | "ring";
+export type Shape =
+  | "square" | "tall" | "diamond" | "cross" | "isle" | "hex" | "ring"
+  | "frame" | "pyramid" | "hourglass" | "twin" | "tri" | "star";
 
 export type Edge = { a: number; b: number; segments: Segment[]; mx: number; my: number };
 
@@ -77,7 +79,7 @@ function tiled<T>(
   items: T[],
   id: (t: T) => string,
   centre: (t: T) => Point,
-  corners: Point[],
+  cornersOf: Point[] | ((t: T) => Point[]),
   across: (t: T, side: number) => string,
   cellSize: number,
 ): Floor {
@@ -97,6 +99,7 @@ function tiled<T>(
   const posts = new Map<string, Point>();
   items.forEach((t, i) => {
     const c = cells[i]!;
+    const corners = typeof cornersOf === "function" ? cornersOf(t) : cornersOf;
     for (let side = 0; side < corners.length; side++) {
       const a = corners[side]!;
       const b = corners[(side + 1) % corners.length]!;
@@ -162,8 +165,10 @@ function isle(count: number, r: Rng): IJ[] {
 const R3 = Math.sqrt(3);
 const HEX_SIDES: IJ[] = [[1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1]];
 
-function hexagon(rings: number, size = 74) {
+function hexagon(rings: number, size = 74, tips = false) {
   const items: IJ[] = [];
+  // A six-pointed star: one more cell beyond each corner of the hexagon.
+  if (tips) for (const [q, p] of HEX_SIDES) items.push([q * (rings + 1), p * (rings + 1)]);
   for (let q = -rings; q <= rings; q++)
     for (let p = Math.max(-rings, -q - rings); p <= Math.min(rings, -q + rings); p++) items.push([q, p]);
   const w = (R3 / 2) * size;
@@ -175,6 +180,41 @@ function hexagon(rings: number, size = 74) {
     ([q, p], side) => `${q + HEX_SIDES[side]![0]},${p + HEX_SIDES[side]![1]}`,
     size * R3,
   );
+}
+
+/** Rows of square cells, each centred under the one above. */
+function rows(widths: number[]) {
+  return widths.flatMap((w, j) => Array.from({ length: w }, (_, i): IJ => [i - (w - 1) / 2, j]));
+}
+
+/** Triangle cells filling a hexagon `k` triangles to a side. */
+function triangles(k: number, size: number): Floor {
+  const h = (size * R3) / 2;
+  const inside = (a: number, b: number) => Math.abs(a) <= k && Math.abs(b) <= k && Math.abs(a + b) <= k;
+  type Tri = [number, number, 0 | 1]; // column, row, pointing which way
+  const corner = (a: number, b: number): IJ => [a, b];
+  const points = ([a, b, down]: Tri) => (down ? [corner(a + 1, b), corner(a + 1, b + 1), corner(a, b + 1)] : [corner(a, b), corner(a + 1, b), corner(a, b + 1)]);
+  const place = ([a, b]: IJ) => ({ x: (a + b / 2) * size, y: b * h });
+  const items: Tri[] = [];
+  for (let b = -k; b < k; b++)
+    for (let a = -k; a < k; a++)
+      for (const down of [0, 1] as const) if (points([a, b, down]).every(([p, q]) => inside(p, q))) items.push([a, b, down]);
+  const centre = (t: Tri) => {
+    const p = points(t).map(place);
+    return { x: (p[0]!.x + p[1]!.x + p[2]!.x) / 3, y: (p[0]!.y + p[1]!.y + p[2]!.y) / 3 };
+  };
+  /** The cell across each side, side n running from corner n to the next. */
+  const across = ([a, b, down]: Tri, side: number) => {
+    const next: Tri = down
+      ? ([[a + 1, b, 0], [a, b + 1, 0], [a, b, 0]] as Tri[])[side]!
+      : ([[a, b - 1, 1], [a, b, 1], [a - 1, b, 1]] as Tri[])[side]!;
+    return next.join();
+  };
+  const corners = (t: Tri) => {
+    const c = centre(t);
+    return points(t).map(place).map((p) => ({ x: p.x - c.x, y: p.y - c.y }));
+  };
+  return tiled<Tri>(items, (t) => t.join(), centre, corners, across, size * 0.6);
 }
 
 /** Concentric rings round a middle room. */
@@ -250,6 +290,23 @@ export function makeFloor(shape: Shape, size: number, r: Rng): Floor {
   }
   if (shape === "isle") return grid(isle([10, 15, 20, 26][s - 1]!, r));
   if (shape === "hex") return hexagon(s < 2 ? 1 : s < 4 ? 2 : 3);
+  if (shape === "star") return hexagon(s < 3 ? 1 : 2, 78, true);
+  if (shape === "tri") return s < 2 ? triangles(1, 230) : s < 4 ? triangles(2, 176) : triangles(3, 138);
+  if (shape === "frame") {
+    // A square with its middle cut out.
+    const n = s + 3;
+    const thick = n < 6 ? 1 : 2;
+    return grid(rectangle(n, n).filter(([i, j]) => i < thick || j < thick || i >= n - thick || j >= n - thick), 112);
+  }
+  if (shape === "pyramid") return grid(rows([[1, 3, 5], [1, 3, 5, 7], [2, 4, 6, 6], [1, 3, 5, 7, 7]][s - 1]!), 112);
+  if (shape === "hourglass") return grid(rows([[3, 1, 3], [5, 3, 1, 3, 5], [6, 4, 2, 4, 6], [7, 5, 3, 3, 5, 7]][s - 1]!), 112);
+  if (shape === "twin") {
+    // Two blocks with one short bridge between them.
+    const [w, h] = [[2, 2], [2, 3], [3, 3], [3, 4]][s - 1]!;
+    const mid = Math.floor((h! - 1) / 2);
+    const block = rectangle(w!, h!);
+    return grid([...block, [w!, mid], ...block.map(([i, j]): IJ => [i + w! + 1, j])], 112);
+  }
   return rings(s < 1 ? 1 : s < 2 ? 2 : 3);
 }
 

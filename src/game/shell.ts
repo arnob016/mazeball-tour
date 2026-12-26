@@ -92,6 +92,42 @@ function lights(group: THREE.Group, spots: Spot[], colours: string[], radius: nu
 }
 
 const KITS: Record<StopId, Kit> = {
+  // A firework shed: red lacquer, stacked shells, rolled paper tubes.
+  hanabi: {
+    collar: "#8a2f24",
+    seam: "#ffd23f",
+    rim: (g, edge) => {
+      const spots = edge(58);
+      const shells = spots.filter((s) => s.i % 2 === 0);
+      scatter(g, shells, ball(13), toon("#2b2d42"), (s) => ({ at: beside(s, RIM + 2, -3) }), 2);
+      scatter(g, shells, ball(5), flat("#ffd23f"), (s) => ({ at: beside(s, RIM + 2, 10) }), 1.4);
+      const tubes = spots.filter((s) => s.i % 2 === 1);
+      for (const [z, colour] of [[-6, "#e4361f"], [8, "#fff3d0"]] as const)
+        scatter(g, tubes, disc(8, 14, 10), toon(colour), (s) => ({ at: beside(s, RIM, z) }), 1.8);
+    },
+    wall: (g, along, top) => {
+      scatter(g, along(21), disc(4.5, 5, 8), toon("#ffd23f"), (s) => ({ at: [s.x, s.y, top + 2] }), 1.2);
+    },
+  },
+  // A hill deck hung with bunting that stirs in the wind.
+  sky: {
+    collar: "#fdf6e6",
+    seam: "#e8552f",
+    rim: (g, edge) => {
+      const spots = edge(34);
+      const flags = ["#e8552f", "#ffd23f", "#2f74b5"].map((colour, k) => {
+        const set = new THREE.Group();
+        scatter(set, spots.filter((s) => s.i % 3 === k), spike(10, 22, 3), toon(colour), (s) => ({ at: beside(s, RIM - 2, -5), turn: outward(s), scale: [1, 1, 0.3] }), 2);
+        g.add(set);
+        return set;
+      });
+      scatter(g, edge(102), ball(12).scale(1.2, 1.2, 0.8), toon("#ffffff"), (s) => ({ at: beside(s, RIM + 2, -18) }), 2);
+      return (now: number) => flags.forEach((set, k) => (set.position.z = Math.sin(now / 420 + k * 2.1) * 4));
+    },
+    wall: (g, along, top) => {
+      scatter(g, along(22), block(10, 3, 4), toon("#e8552f"), (s) => ({ at: [s.x, s.y, top + 1], turn: s.a }), 1.2);
+    },
+  },
   // A school roof: brick parapet with coping stones.
   rooftop: {
     collar: "#b9674f",

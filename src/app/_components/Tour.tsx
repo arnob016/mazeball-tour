@@ -176,7 +176,7 @@ export function Tour() {
                 }}
               >
                 {i + 1}. {DISTRICTS[id].name}
-                {["inferno", "frost", "abyss", "doom"].includes(id) ? <span className="absolute -right-2 -top-3 rotate-6 border-2 border-ink bg-alarm px-1.5 text-[0.65rem] text-paper">NEW</span> : null}
+                {["hanabi", "sky"].includes(id) ? <span className="absolute -right-2 -top-3 rotate-6 border-2 border-ink bg-alarm px-1.5 text-[0.65rem] text-paper">NEW</span> : null}
               </button>
             ))}
           </div>
@@ -237,9 +237,9 @@ export function Tour() {
 
       <section className="halftone border-b-4 border-ink bg-sun py-16">
         <div className="mx-auto max-w-6xl px-5">
-          <h2 className="logo -rotate-2 text-5xl">Six balls</h2>
+          <h2 className="logo -rotate-2 text-5xl">Eight balls</h2>
           <p className="tag mt-6">You meet them one by one along the way</p>
-          <ul className="mt-16 grid grid-cols-2 gap-x-4 gap-y-14 text-center sm:grid-cols-3 lg:grid-cols-6">
+          <ul className="mt-16 grid grid-cols-2 gap-x-4 gap-y-14 text-center sm:grid-cols-4">
             {BALL_IDS.map((id) => (
               <li key={id}>
                 <div className={`alive-${id} mx-auto size-24`}>
@@ -256,7 +256,7 @@ export function Tour() {
 
       {[
         { href: "/endless", name: "Endless", line: "Three hearts. New mazes forever.", colour: "#e4361f" },
-        { href: "/daily", name: "Daily run", line: "Same floors for everyone, today only.", colour: "#2b84a8" },
+        { href: "/daily", name: "Daily run", line: "Five long rooms. New every day.", colour: "#2b84a8" },
       ].map((mode) => (
         <Link key={mode.href} href={mode.href} onPointerEnter={blip} className="group halftone block border-b-4 border-ink py-10" style={{ backgroundColor: mode.colour }}>
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5">

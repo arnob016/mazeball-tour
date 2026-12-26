@@ -3,6 +3,8 @@
 // The campaign, the endless mode and the server all call this one function.
 import type { BallId } from "./balls.ts";
 import {
+  BALLOON_RADIUS,
+  BOMB_RADIUS,
   CRATE_HALF,
   SHOT_RADIUS,
   WALL_RADIUS,
@@ -19,7 +21,7 @@ import {
 } from "./level.ts";
 import { dcos, dsin, len } from "./math.ts";
 import { makeFloor, reachOf, rng, type Edge, type Shape } from "./maze.ts";
-import { closest } from "./sim.ts";
+import { closest, createState, step } from "./sim.ts";
 
 export type Recipe = {
   stop: StopId;
@@ -28,6 +30,8 @@ export type Recipe = {
   /** Share of spare walls knocked through, so there is more than one way. */
   braid: number;
   wisps: number;
+  /** A daily room: shrines to take in turn, a spirit after each. */
+  forms?: BallId[];
   /** A wall only this ball can pass stands on the way, after its shrine. */
   shrine?: BallId;
   /** Extra ways through for one ball. */
@@ -57,9 +61,20 @@ export type Recipe = {
   hunter?: number; // its speed
   gust?: boolean;
   dark?: boolean;
+  /** Bombs that roll with the turning, and balloons that drift against it. */
+  bombs?: number;
+  balloons?: number;
+  magnet?: number;
+  /** The danger an endless floor took from another world, for the host to name. */
+  loan?: "bombs" | "balloons" | "magnet" | "lava" | "fire" | "snow" | "gust" | "whirl" | "beam" | "hunter" | "dark";
+  /** A locked door on the way, and a key to find. */
+  lock?: boolean;
 };
 
 export const BARRIER: Partial<Record<BallId, WallKind>> = { goro: "cracked", yurei: "paper", awa: "pit", mame: "grate", pyon: "hurdle" };
+
+/** Every ball that could be on a floor, for the check that waiting is safe. */
+const ALL_BALLS: BallId[] = ["pom", "goro", "yurei", "awa", "mame", "pyon", "kabu", "mochi"];
 
 type Kind = WallKind | "open";
 
@@ -127,7 +142,7 @@ export function generate(recipe: Recipe, seed: number, id: string, name: string,
 
   // Wisps sit far from each other, preferably at the end of a passage.
   const wisps: number[] = [];
-  for (let w = 0; w < recipe.wisps; w++) {
+  for (let w = 0; w < (recipe.forms ? 0 : recipe.wisps); w++) {
     const away = [...used].map((u) => spread(u, openOnly).dist);
     let best = -1;
     let score = -1;
@@ -153,6 +168,66 @@ export function generate(recipe: Recipe, seed: number, id: string, name: string,
     return out;
   };
 
+  // A daily room. The long way to the gate is cut into one stretch more than
+  // there are shrines: each shrine stands in the stretch before the wall its
+  // ball gets through, and each spirit in the stretch after.
+  const forms: { cell: number; ball: BallId }[] = [];
+  const route: number[] = [];
+  let lockedAt = -1;
+  let litBy = -1;
+  if (recipe.forms) {
+    const path = pathEdges(start, goal);
+    const count = recipe.forms.length;
+    if (path.length < 2 * count + 2) return null;
+    const onPath = new Set([start, ...path.map((p) => p.far)]);
+    const entries = [start];
+    recipe.forms.forEach((id, k) => {
+      const cut = path[Math.floor(((k + 1) * path.length) / (count + 1))]!;
+      const gate = BARRIER[id];
+      if (gate) kinds[cut.edge] = gate;
+      entries.push(cut.far);
+    });
+    /** A free cell of one stretch: the farther from its way in, the likelier. */
+    const within = (stretch: number) => {
+      const { dist } = spread(entries[stretch]!, openOnly);
+      const found = dist
+        .map((d, i) => ({ i, score: d + (degree(i) === 1 && !onPath.has(i) ? 3 : 0) + r.random() * 2, d }))
+        .filter((c) => c.d >= 1 && !used.has(c.i))
+        .sort((a, b) => b.score - a.score)[0];
+      if (found) used.add(found.i);
+      return found?.i ?? -1;
+    };
+    for (let k = 0; k < count; k++) {
+      const shrine = within(k);
+      const wisp = within(k + 1);
+      if (shrine < 0 || wisp < 0) return null;
+      forms.push({ cell: shrine, ball: recipe.forms[k]! });
+      wisps.push(wisp);
+    }
+    // A key or a lantern guards one spirit's dead end, and waits nearby.
+    const guard = (kind: "locked" | "red") => {
+      const open = wisps.map((cell, k) => ({ cell, k })).filter((w) => degree(w.cell) === 1 && !onPath.has(w.cell));
+      if (!open.length) return null;
+      const { cell, k } = r.pick(open);
+      const way = links[cell]!.find((l) => kinds[l.edge] === "open")!;
+      kinds[way.edge] = kind;
+      const at = within(k + 1);
+      return at < 0 ? null : { k, at };
+    };
+    const key = recipe.lock ? guard("locked") : undefined;
+    const lamp = recipe.lantern ? guard("red") : undefined;
+    if (key === null || lamp === null) return null;
+    lockedAt = key?.at ?? -1;
+    litBy = lamp?.at ?? -1;
+    forms.forEach((form, k) => {
+      route.push(form.cell);
+      if (key?.k === k) route.push(key.at);
+      if (lamp?.k === k) route.push(lamp.at);
+      route.push(wisps[k]!);
+    });
+    route.push(goal);
+  }
+
   // The maze is still a tree here, so one shut doorway splits it cleanly.
   let shrineCell = -1;
   const barrier = recipe.shrine ? BARRIER[recipe.shrine] : undefined;
@@ -167,10 +242,17 @@ export function generate(recipe: Recipe, seed: number, id: string, name: string,
     if (!spots.length) return null;
     shrineCell = r.pick(spots).i;
     used.add(shrineCell);
+  } else if (recipe.shrine) {
+    // Helmet and Mochi have no wall of their own: the shrine just stands somewhere.
+    const near = spread(start, openOnly).dist;
+    const spots = near.map((d, i) => ({ d, i })).filter((c) => c.d >= 1 && !used.has(c.i));
+    if (!spots.length) return null;
+    shrineCell = r.pick(spots).i;
+    used.add(shrineCell);
   }
 
-  let switchCell = -1;
-  if (recipe.lantern) {
+  let switchCell = litBy;
+  if (recipe.lantern && !recipe.forms) {
     const target = r.pick([...wisps, goal]);
     const path = pathEdges(start, target).filter((p) => p.near !== start);
     // A target behind the ball wall has no open path; skip the lantern then.
@@ -184,6 +266,19 @@ export function generate(recipe: Recipe, seed: number, id: string, name: string,
       switchCell = spots.sort((a, b) => b.d - a.d || a.i - b.i)[r.int(Math.min(3, spots.length))]!.i;
       used.add(switchCell);
     }
+  }
+
+  let keyCell = lockedAt;
+  if (recipe.lock && !recipe.forms) {
+    const path = pathEdges(start, goal).filter((p) => p.near !== start);
+    if (!path.length) return null;
+    const cut = path[r.int(path.length)]!;
+    kinds[cut.edge] = "locked";
+    const near = spread(start, openOnly).dist;
+    const spots = near.map((d, i) => ({ d, i })).filter((c) => c.d >= 1 && !used.has(c.i));
+    if (!spots.length) return null;
+    keyCell = spots.sort((a, b) => b.d - a.d || a.i - b.i)[r.int(Math.min(3, spots.length))]!.i;
+    used.add(keyCell);
   }
 
   // Extra doorways, but never one that walks round a shut door.
@@ -249,23 +344,37 @@ export function generate(recipe: Recipe, seed: number, id: string, name: string,
   // Can each target be reached at all, in the order a player would go?
   let ball: BallId = "pom";
   let lit = false;
+  let keyed = false;
   const pass = (k: Kind) =>
-    k === "open" || k === "compass" || k === "oneway" || (k === "red" ? lit : k === "blue" ? !lit : k === barrier && ball === recipe.shrine);
+    k === "open" || k === "compass" || k === "oneway" ||
+    (k === "red" ? lit : k === "blue" ? !lit : k === "locked" ? keyed : recipe.forms ? k === BARRIER[ball] : k === barrier && ball === recipe.shrine);
   let here = start;
   const visit = (cell: number) => {
     const ok = spread(here, pass).dist[cell]! >= 0;
     here = cell;
     return ok;
   };
-  if (shrineCell >= 0) {
+  for (const cell of route) {
+    if (!visit(cell)) return null;
+    ball = forms.find((f) => f.cell === cell)?.ball ?? ball;
+    if (cell === switchCell) lit = true;
+    if (cell === keyCell) keyed = true;
+  }
+  if (recipe.forms) {
+    // Walked above, in order.
+  } else if (shrineCell >= 0) {
     if (!visit(shrineCell)) return null;
     ball = recipe.shrine!;
   }
-  if (switchCell >= 0) {
+  if (switchCell >= 0 && !recipe.forms) {
     if (!visit(switchCell)) return null;
     lit = true;
   }
-  if (![...wisps, goal].every(visit)) return null;
+  if (keyCell >= 0 && !recipe.forms) {
+    if (!visit(keyCell)) return null;
+    keyed = true;
+  }
+  if (!recipe.forms && ![...wisps, goal].every(visit)) return null;
 
   const at = (i: number): Point => ({ x: floor.cells[i]!.x, y: floor.cells[i]!.y });
   /** Toward a shut side of a cell, so something can sit against that wall. */
@@ -404,14 +513,33 @@ export function generate(recipe: Recipe, seed: number, id: string, name: string,
   const hunter = recipe.hunter ? { ...at(lair), speed: recipe.hunter } : null;
   if (hunter && away(lair) < 190) return null;
 
+  // Newer things again go after the older ones, for the same reason.
+  each(recipe.magnet, (cell) => zones.push({ ...at(cell), kind: "magnet", r: floor.cellSize * 0.62, dx: 0, dy: 0, period: 0, on: 0, offset: 0 }));
+  // Well away from the start, the farthest places first taken at random.
+  const distant = (count: number | undefined) => {
+    const out: Point[] = [];
+    for (let k = 0; k < (count ?? 0); k++) {
+      const found = spots.findIndex((i) => away(i) > floor.cellSize * 1.6);
+      if (found < 0) break;
+      out.push(at(spots.splice(found, 1)[0]!));
+    }
+    return out;
+  };
+  const bombs = distant(recipe.bombs);
+  const balloons = distant(recipe.balloons);
+  // A small floor may have no room for them; a floor without them is not this floor.
+  if (bombs.length < (recipe.bombs ?? 0) || balloons.length < (recipe.balloons ?? 0)) return null;
+
   // Helping crates for the round floors, where it is easy to circle without
   // end. Picked without the dice, so floors carve as they did.
   const crates: Crate[] = [];
   if (floor.round) {
     const ringOf = (p: Point) => Math.round(len(p.x, p.y) / floor.cellSize);
-    const items = [at(start), at(goal), ...wisps.map(at), ...glooms, ...glooms.map((g) => ({ x: g.bx, y: g.by })), ...bumpers, ...crumbles, ...lava, ...whirls];
+    const items = [at(start), at(goal), ...wisps.map(at), ...glooms, ...glooms.map((g) => ({ x: g.bx, y: g.by })), ...bumpers, ...crumbles, ...lava, ...whirls, ...bombs, ...balloons];
+    if (keyCell >= 0) items.push(at(keyCell));
     if (charm) items.push(at(charm.cell));
     if (shrineCell >= 0) items.push(at(shrineCell));
+    items.push(...forms.map((f) => at(f.cell)));
     if (switchCell >= 0) items.push(at(switchCell));
     const spotsAt = floor.cells.flatMap((cell, i) => {
       const ring = ringOf(cell);
@@ -452,7 +580,7 @@ export function generate(recipe: Recipe, seed: number, id: string, name: string,
     }
   }
 
-  return {
+  const level: Level = {
     id, name, stop: recipe.stop, hint, seed,
     round: floor.round,
     outline: floor.outline,
@@ -477,5 +605,19 @@ export function generate(recipe: Recipe, seed: number, id: string, name: string,
     gust: recipe.gust ? { period: 4.5, on: 1.5, force: 430 } : null,
     dark: recipe.dark ? { period: 7, off: 2.6 } : null,
     crates,
+    bombs,
+    balloons,
+    keyAt: keyCell >= 0 ? at(keyCell) : null,
+    ...(recipe.forms ? { shrines: forms.map((f) => ({ ...at(f.cell), ball: f.ball })), route: route.map(at) } : {}),
   };
+
+  // A floor with bombs or balloons must not hurt a ball that is only waiting.
+  if (bombs.length || balloons.length) {
+    for (const id of ALL_BALLS) {
+      const state = createState(level, id);
+      for (let t = 0; t < 360; t++) step(level, state, 0);
+      if (state.status !== "playing" || state.gone) return null;
+    }
+  }
+  return level;
 }

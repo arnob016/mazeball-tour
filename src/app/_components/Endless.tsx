@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { BALLS, type BallId } from "~/game/balls";
+import { buildDaily, DAILY_FLOORS, dailyRooms } from "~/game/daily";
 import { buildFloor, dailySeed, floorStop, HEARTS } from "~/game/endless";
-import { RULES } from "~/game/rules";
+import { ENDLESS_RULES } from "~/game/rules";
 import type { Answer, Ask } from "~/game/endless.worker";
 import { formatTime, type Replay } from "~/game/replay";
 import { DEFAULT_TURN_SPEED, type State } from "~/game/sim";
@@ -96,22 +97,30 @@ export function Endless({ daily }: { daily?: string }) {
       const key = `${seed}:${n}`;
       if (asked.current.has(key)) return;
       asked.current.add(key);
-      worker.current?.postMessage({ seed, floor: n } satisfies Ask);
+      if (daily && n >= DAILY_FLOORS) return;
+      worker.current?.postMessage({ seed, floor: n, daily: !!daily } satisfies Ask);
     },
-    [seed],
+    [seed, daily],
   );
   useEffect(() => {
+    // The daily rooms are known before the run starts, so build the first now.
+    if (daily && phase === "intro") return want(0);
     if (phase === "intro" || phase === "over") return;
     want(floor);
     want(floor + 1);
-  }, [phase, floor, want]);
+  }, [daily, phase, floor, want]);
 
   const layout = ready[`${seed}:${floor}`];
   const level = useMemo(
-    () => (phase === "intro" || layout === undefined ? undefined : buildFloor(seed, floor, layout)),
+    () => (phase === "intro" || layout === undefined ? undefined : (daily ? buildDaily : buildFloor)(seed, floor, layout) ?? undefined),
     [seed, floor, layout, phase === "intro"], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const stop = floorStop(seed, floor);
+  const room = daily ? dailyRooms(seed)[floor]! : null;
+  const stop = room ? room.stop : floorStop(seed, floor);
+  /** A daily room's balls, in the order its shrines come. */
+  const turns: BallId[] | undefined = room ? ["pom", ...room.forms] : undefined;
+  /** An endless run counts floors; the daily run has five rooms. */
+  const unit = daily ? "Room" : "Floor";
   // While the next floor is being carved, the last one stays on screen.
   const shown = useRef(level);
   shown.current = level ?? shown.current;
@@ -122,7 +131,7 @@ export function Endless({ daily }: { daily?: string }) {
     setUnranked("");
     const now: Ranked = { id: null, sent: Promise.resolve(), problem: "" };
     try {
-      const given = await start.mutateAsync({ board, turnSpeed: options.turnSpeed, rules: RULES });
+      const given = await start.mutateAsync({ board, turnSpeed: options.turnSpeed, rules: ENDLESS_RULES });
       now.id = given.runId;
       setSeed(given.seed);
     } catch (error) {
@@ -147,13 +156,13 @@ export function Endless({ daily }: { daily?: string }) {
   const finish = useCallback(
     (floors: number, ticks: number) => {
       const saved = load();
-      if (floors > saved.endless.floors || (floors === saved.endless.floors && floors > 0 && ticks < saved.endless.ticks)) {
+      if (!daily && (floors > saved.endless.floors || (floors === saved.endless.floors && floors > 0 && ticks < saved.endless.ticks))) {
         save({ endless: { floors, ticks } });
         setRecord({ floors, ticks });
       }
       setPhase("over");
     },
-    [],
+    [daily],
   );
 
   /** Lose a heart, and start the floor again if any are left. */
@@ -185,10 +194,12 @@ export function Endless({ daily }: { daily?: string }) {
     [layout, ball, stop, floor, tell, utils],
   );
 
+  const last = !!daily && floor === DAILY_FLOORS - 1;
   const onward = useCallback(() => {
+    if (last) return finish(cleared.current, total);
     setFloor((n) => n + 1);
     setPhase("ready");
-  }, []);
+  }, [last, finish, total]);
 
   useEffect(() => {
     if (phase !== "dead") return;
@@ -206,7 +217,7 @@ export function Endless({ daily }: { daily?: string }) {
     const down = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
       // Starting a floor over costs a heart once the clock is running.
-      if (e.code === "KeyR" && phase === "playing") lose();
+      if (e.code === "KeyR" && phase === "playing" && !paused) lose();
       else if (e.code === "Escape" || e.code === "KeyP") setPaused((p) => !p && phase !== "over" && phase !== "cleared");
       else if (e.code === "Enter" && phase === "cleared" && e.target === document.body) onward();
     };
@@ -219,7 +230,7 @@ export function Endless({ daily }: { daily?: string }) {
       window.removeEventListener("keydown", down);
       window.removeEventListener("blur", blur);
     };
-  }, [phase, lose, onward]);
+  }, [phase, paused, lose, onward]);
 
   const setSpeed = (turnSpeed: number) => {
     save({ turnSpeed });
@@ -249,17 +260,23 @@ export function Endless({ daily }: { daily?: string }) {
           <h1 className="logo -rotate-3 text-6xl sm:text-7xl short:text-5xl" style={{ color: "var(--color-sun)" }}>
             <Falling text={title} />
           </h1>
-          <p className="tag short:justify-self-center short:text-xs">{daily ? `${daily.slice(6)}: same floors for everyone` : "New floors every run. How high can you go?"}</p>
+          <p className="tag short:justify-self-center short:text-xs">{daily ? `${daily.slice(6)}: the same five rooms for everyone` : "New floors every run. How high can you go?"}</p>
           <div className="panel rise space-y-3 px-5 py-4 short:col-start-2 short:row-span-3 short:row-start-1 short:space-y-2 short:py-2 max-sm:order-1">
             <p className="text-sm">
               <span className="text-xl text-alarm">{"♥".repeat(HEARTS)}</span>
               <br />You lose a heart if you fall, touch an ink blob or restart. Pick up a floor&apos;s charm to get one back.
               {record.floors && !daily ? ` Your best: ${record.floors} floors.` : ""}
             </p>
-            <div className="flex justify-center">
-              <BallPicker ball={ball} onPick={setBall} className="grid grid-cols-3 sm:grid-cols-6" />
-            </div>
-            <p className="text-sm">{BALLS[ball].name}: {BALLS[ball].trait}</p>
+            {daily ? (
+              <p className="text-sm">Every room has four spirits and four shrines. You start as Core and change ball as you go.</p>
+            ) : (
+              <>
+                <div className="flex justify-center">
+                  <BallPicker ball={ball} onPick={setBall} className="grid grid-cols-4 justify-items-center" />
+                </div>
+                <p className="text-sm">{BALLS[ball].name}: {BALLS[ball].trait}</p>
+              </>
+            )}
             <SpeedPicker speed={options.turnSpeed} onPick={setSpeed} />
             <Account />
           </div>
@@ -297,7 +314,7 @@ export function Endless({ daily }: { daily?: string }) {
       ) : null}
       {level ? null : (
         <p className="panel absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 px-5 py-3 font-bold" role="status">
-          Carving floor {floor + 1}…
+          Carving {unit.toLowerCase()} {floor + 1}…
         </p>
       )}
 
@@ -317,7 +334,7 @@ export function Endless({ daily }: { daily?: string }) {
         ) : null}
       </Clock>
 
-      <Title accent={THEMES[stop].accent} place={`${title} · ${DISTRICTS[stop].name}`} name={`Floor ${floor + 1}`} className="top-32 lg:top-4 short:left-3 short:top-36 short:translate-x-0 short:!text-left [@media(max-height:700px)]:portrait:[&>p]:hidden" />
+      <Title accent={THEMES[stop].accent} place={`${title} · ${DISTRICTS[stop].name}`} name={daily ? `Room ${floor + 1} of ${DAILY_FLOORS}` : `Floor ${floor + 1}`} className="top-32 lg:top-4 short:left-3 short:top-36 short:translate-x-0 short:!text-left [@media(max-height:700px)]:portrait:[&>p]:hidden" />
 
       <nav className={`absolute right-3 top-3 flex gap-3 sm:right-6 sm:top-5 max-lg:flex-col max-lg:gap-2 max-lg:text-sm short:top-2 short:gap-1 max-sm:portrait:flex-row max-sm:portrait:gap-1.5 max-sm:portrait:text-xs max-sm:portrait:[&>.btn]:px-2.5 ${phase === "over" || phase === "cleared" ? "hidden" : ""}`}>
         <Link className="btn" href="/">Home</Link>
@@ -326,11 +343,13 @@ export function Endless({ daily }: { daily?: string }) {
 
       {phase === "ready" || phase === "playing" || phase === "dead" ? (
         <BallPicker
+          balls={turns}
+          next={turns?.[turns.indexOf(phase === "ready" ? "pom" : now.ball) + 1]}
           ball={phase === "ready" ? ball : now.ball}
           onPick={(id) => {
-            if (phase === "ready") setBall(id);
+            if (phase === "ready" && !daily) setBall(id);
           }}
-          className={`absolute right-2 top-1/2 -translate-y-1/2 flex-col sm:right-6 max-sm:bottom-36 max-sm:left-1/2 max-sm:right-auto max-sm:top-auto max-sm:-translate-x-1/2 max-sm:translate-y-0 max-sm:flex-row short:bottom-2 short:right-2 short:top-auto short:grid short:translate-y-0 short:grid-cols-3 ${phase === "ready" ? "" : "opacity-50"}`}
+          className={`absolute right-2 top-1/2 -translate-y-1/2 flex-col sm:right-6 max-sm:bottom-36 max-sm:left-1/2 max-sm:right-auto max-sm:top-auto max-sm:-translate-x-1/2 max-sm:translate-y-0 max-sm:flex-row short:bottom-2 short:right-2 short:top-auto short:grid short:translate-y-0 short:grid-cols-3 ${phase === "ready" || daily ? "" : "opacity-50"}`}
         />
       ) : null}
 
@@ -347,7 +366,7 @@ export function Endless({ daily }: { daily?: string }) {
       {paused ? (
         <PauseMenu>
           <button className="choice" autoFocus onPointerEnter={blip} onClick={() => setPaused(false)}>Resume</button>
-          <button className="choice" onPointerEnter={blip} onClick={lose}>Restart floor (1 ♥)</button>
+          <button className="choice" onPointerEnter={blip} onClick={lose}>Restart {unit.toLowerCase()} (1 ♥)</button>
           <button className="choice" onPointerEnter={blip} onClick={() => { setPaused(false); finish(floors, total); }}>End run</button>
           <Link className="choice" onPointerEnter={blip} href="/">Home</Link>
           <div className="mt-4 flex gap-4 pl-4">
@@ -362,26 +381,28 @@ export function Endless({ daily }: { daily?: string }) {
 
       {phase === "cleared" ? (
         <Sheet>
-          <p className="logo slam -rotate-4 text-6xl" style={{ color: "var(--color-sun)" }}>Floor {floor + 1}!</p>
+          <p className="logo slam -rotate-4 text-6xl" style={{ color: "var(--color-sun)" }}>{unit} {floor + 1}!</p>
           <p className="panel rise px-4 py-3 font-display text-2xl tabular-nums">
             {formatTime(total)} <span className="text-alarm">{"♥".repeat(hearts)}</span>
           </p>
           <Host stop={stop} line={DISTRICTS[stop].cheers.okay} className="rise justify-center text-left" />
-          <button className="btn btn-solid beat text-xl" onPointerEnter={blip} onClick={onward}>Climb on<span className="max-md:hidden"> (Enter)</span></button>
-          <div>
-            <button className="btn text-sm" onPointerEnter={blip} onClick={() => finish(floors, total)}>End run</button>
-          </div>
+          <button className="btn btn-solid beat text-xl" onPointerEnter={blip} onClick={onward}>{last ? "See your time" : "Climb on"}<span className="max-md:hidden"> (Enter)</span></button>
+          {last ? null : (
+            <div>
+              <button className="btn text-sm" onPointerEnter={blip} onClick={() => finish(floors, total)}>End run</button>
+            </div>
+          )}
         </Sheet>
       ) : null}
 
       {phase === "over" ? (
         <Sheet>
           <p className="logo -rotate-4 whitespace-nowrap text-5xl sm:text-6xl">
-            <Falling text="Run over" />
+            <Falling text={daily && floors === DAILY_FLOORS ? "All clear!" : "Run over"} />
           </p>
           <div className="panel rise px-4 py-4">
             <p className="slam font-display text-6xl" style={{ animationDelay: "0.5s" }}>{floors}</p>
-            <p>{floors === 1 ? "floor" : "floors"} climbed in {formatTime(total)}</p>
+            <p>{daily ? `of ${DAILY_FLOORS} rooms cleared` : floors === 1 ? "floor climbed" : "floors climbed"} in {formatTime(total)}</p>
           </div>
           <div className="flex justify-center gap-4">
             <Link className="btn" onPointerEnter={blip} href="/">Home</Link>

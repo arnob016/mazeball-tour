@@ -11,9 +11,12 @@ const COARSE = "hidden [@media(pointer:coarse)]:block";
 export function HowToPlay({ restart = "retry" }: { restart?: string }) {
   return (
     <>
-    {/* A phone has no room for the card: the floor needs it. */}
-    <p className="tag mb-4 hidden text-xs [@media(pointer:coarse)]:max-sm:inline-block [@media(pointer:coarse)]:short:inline-block short:whitespace-nowrap short:text-[10px]">◀ Hold left or right to turn ▶</p>
-    <div className="panel mb-3 px-4 py-2 text-left text-sm max-sm:[@media(pointer:coarse)]:hidden short:mb-1 short:py-1 short:text-xs short:[@media(pointer:coarse)]:hidden">
+    {/* The card only fits beside the floor on a wide window. */}
+    <p className={`tag mb-2 text-xs xl:hidden short:hidden ${FINE}`}>
+      <Key>A</Key> ◀ turn ▶ <Key>D</Key> · or hold the mouse on either side
+    </p>
+    <p className="tag mb-4 hidden text-xs [@media(pointer:coarse)]:max-xl:inline-block [@media(pointer:coarse)]:short:inline-block short:whitespace-nowrap short:text-[10px]">◀ Hold left or right to turn ▶</p>
+    <div className="panel mb-3 px-4 py-2 text-left text-sm [@media(max-width:1279px)_and_(min-height:521px)]:hidden max-sm:[@media(pointer:coarse)]:hidden short:mb-1 short:py-1 short:text-xs short:[@media(pointer:coarse)]:hidden">
       <p className="short:hidden">
         <strong>Turn the floor so the ball falls.</strong> Collect every spirit, then roll into the gate.
       </p>

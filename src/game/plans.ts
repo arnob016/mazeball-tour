@@ -1,4 +1,4 @@
-// The 60 campaign floors: what each one is made of. The seed that carves each
+// The 72 campaign floors: what each one is made of. The seed that carves each
 // is found by `npm run campaign`, which keeps only floors the solver finishes.
 import type { BallId } from "./balls.ts";
 import type { Recipe } from "./generate.ts";
@@ -64,6 +64,24 @@ export const PLANS: Record<StopId, Plan[]> = {
     ["ring", 3, { wisps: 3, lantern: true, compass: 3, oneway: 2, crumble: 4, gloom: 3, charm: "any" }],
     ["square", 4, { wisps: 4, shrine: "pyon", lantern: true, compass: 3, bumpers: 3, patrol: 2, gloom: 3, boost: 2, charm: "pyon" }],
   ],
+  // Bombs that roll as the floor turns, scrap magnets, the Helmet.
+  hanabi: [
+    ["ring", 1, { wisps: 1, bombs: 1, braid: 0.5 }],
+    ["ring", 1, { wisps: 2, bombs: 2, braid: 0.35, charm: "any" }],
+    ["frame", 2, { wisps: 2, shrine: "kabu", bombs: 3, braid: 0.25, charm: "any" }],
+    ["tri", 2, { wisps: 3, magnet: 3, bombs: 1, braid: 0.25, charm: "any" }],
+    ["twin", 3, { wisps: 3, shrine: "kabu", bombs: 3, magnet: 1, shortcut: "goro", braid: 0.25, charm: "any" }],
+    ["star", 3, { wisps: 3, shrine: "kabu", bombs: 4, magnet: 2, lantern: true, braid: 0.3, charm: "any" }],
+  ],
+  // Balloons that drift the other way, locked doors, Mochi.
+  sky: [
+    ["ring", 0, { wisps: 1, balloons: 1, braid: 0.4 }],
+    ["ring", 1, { wisps: 2, lock: true, braid: 0.3, charm: "any" }],
+    ["pyramid", 2, { wisps: 2, shrine: "mochi", balloons: 2, charm: "any" }],
+    ["hourglass", 2, { wisps: 3, lock: true, balloons: 2, braid: 0.25, charm: "any" }],
+    ["tri", 3, { wisps: 3, shrine: "mochi", lock: true, balloons: 3, braid: 0.25, charm: "any" }],
+    ["frame", 3, { wisps: 3, shrine: "mochi", lock: true, balloons: 3, compass: 2, braid: 0.25, charm: "any" }],
+  ],
   // Lava on a clock, fireball spitters, a keeper that spits every way.
   inferno: [
     ["ring", 0, { wisps: 1, lava: 1, braid: 0.4 }],
@@ -105,6 +123,8 @@ export const PLANS: Record<StopId, Plan[]> = {
 /** The ball each district is about, and its players start with. */
 export const DISTRICT_BALL = {
   rooftop: "pom",
+  hanabi: "pom",
+  sky: "pom",
   inferno: "pom",
   arcade: "goro",
   frost: "pom",
@@ -119,6 +139,8 @@ export const DISTRICT_BALL = {
 /** The balls met by the time you reach a district. */
 export const KNOWN_BALLS: Record<StopId, BallId[]> = {
   rooftop: ["pom"],
+  hanabi: ["pom", "kabu"],
+  sky: ["pom", "mochi"],
   inferno: ["pom"],
   arcade: ["pom", "goro"],
   frost: ["pom", "goro"],

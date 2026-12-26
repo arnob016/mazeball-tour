@@ -34,6 +34,20 @@ export const SPIRITS: Record<StopId, Spirit> = {
     marks: [{ color: "#ffe27a", points: oval(0, -0.05, 0.42, 0.36) }],
     eyes: [0.17, 0.02],
   },
+  // A sparkler's burst.
+  hanabi: {
+    color: "#ff5a3d",
+    outline: round((a) => 0.55 + 0.6 * Math.abs(Math.cos(a * 4)) ** 3, 96),
+    marks: [{ color: "#ffe27a", points: oval(0, 0, 0.46, 0.46) }],
+    eyes: [0.17, 0.03],
+  },
+  // A little paper kite.
+  sky: {
+    color: "#ffd23f",
+    outline: mirrored([[0, 1.15], [0.85, 0.15], [0, -1.05]]),
+    marks: [{ color: "#e8552f", points: [[0, 1.15], [0.85, 0.15], [0, 0.15]] }, { color: "#e8552f", points: [[0, 0.15], [-0.85, 0.15], [0, -1.05]] }],
+    eyes: [0.2, -0.05],
+  },
   // A blue furnace flame with horns, easy to tell from the deadly orange ones.
   inferno: {
     color: "#5fd8ff",

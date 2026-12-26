@@ -31,7 +31,23 @@ const pine = (leaf: string, cap: string): Prop => ({
   make: () => group([post(5, 16, "#6b4a36"), 0, 0, 8], [post(24, 26, leaf, 8), 0, 0, 28], [post(17, 24, leaf, 4), 0, 0, 46], [post(9, 14, cap, 1), 0, 0, 62]),
 });
 
-const KITS: Record<string, Prop[]> = {
+const KITS: Record<Level["stop"], Prop[]> = {
+  // Mortar tubes, shells, crates of stock and a drying lantern.
+  hanabi: [
+    { radius: 26, make: () => group([post(13, 40, "#6e3b30"), -8, 0, 20], [post(14, 6, "#ffd23f"), -8, 0, 42], [post(9, 28, "#6e3b30"), 14, -6, 14], [post(10, 5, "#ffd23f"), 14, -6, 30]) },
+    { radius: 26, make: () => group([ball(18, "#2b2d42"), -4, 0, 18], [ball(12, "#2b2d42"), 16, -8, 12], [post(4, 9, "#cbd3e1"), -4, 0, 37], [glow(4, "#ffd23f"), -2, -3, 45]) },
+    { radius: 28, make: () => group([box(38, 32, 28, "#e4361f"), 0, 0, 14], [box(40, 8, 30, "#fff3d0"), 0, 0, 14], [box(22, 22, 16, "#3b4a86"), 6, 4, 36]) },
+    { radius: 20, make: () => group([post(3, 44, "#6b4a36"), 0, 0, 22], [ball(14, "#ff8a3d"), 0, 0, 52], [post(8, 4, "#2e3350"), 0, 0, 66]) },
+    pine("#2f5a4a", "#3f7a54"),
+  ],
+  // Windmills, a post box, a cloud and spare kites.
+  sky: [
+    { radius: 28, make: () => group([post(12, 42, "#fdf6e6", 7), 0, 0, 21], [post(11, 12, "#e8552f", 1), 0, 0, 48], [box(48, 5, 6, "#8b5e44"), 0, -11, 38], [box(6, 5, 48, "#8b5e44"), 0, -11, 38]) },
+    { radius: 22, make: () => group([post(4, 20, "#59636b"), 0, 0, 10], [box(28, 22, 26, "#e8552f"), 0, 0, 33], [box(18, 3, 4, "#2b2d42"), 0, -12, 38]) },
+    { radius: 30, make: () => group([ball(20, "#ffffff"), 0, 0, 22], [ball(14, "#ffffff"), -18, 4, 18], [ball(13, "#ffffff"), 18, -4, 18]) },
+    { radius: 24, make: () => group([post(2, 34, "#6b4a36"), 0, 0, 17], [inked(new THREE.OctahedronGeometry(22).scale(1, 0.25, 1.3), toon("#ffd23f")), 0, 0, 58]) },
+    tree("#8fd08a"),
+  ],
   rooftop: [
     tree("#f6a9b8"),
     { radius: 30, make: () => group([post(24, 34, "#e8e1d0"), 0, 0, 36], [post(27, 14, "#7a8fa6", 4), 0, 0, 60], [box(6, 6, 20, "#6b7280"), -14, -14, 10], [box(6, 6, 20, "#6b7280"), 14, 14, 10]) },

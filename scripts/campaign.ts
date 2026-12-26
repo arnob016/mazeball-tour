@@ -1,23 +1,46 @@
-// Finds a seed for each of the 36 floors that the solver can finish, and writes
+// Finds a seed for each floor that the solver can finish, and writes
 // the seeds, the par times and the winning runs the tests replay.
 // Run `npm run campaign`.
 import { writeFileSync } from "node:fs";
-import { BALL_IDS } from "../src/game/balls.ts";
+import { BALL_IDS, type BallId } from "../src/game/balls.ts";
 import { generate } from "../src/game/generate.ts";
 import { DISTRICT_BALL, PLANS, recipeFor } from "../src/game/plans.ts";
 import { simulate } from "../src/game/replay.ts";
 import { createState, step } from "../src/game/sim.ts";
 import { solve } from "../src/game/solver.ts";
-import type { StopId } from "../src/game/level.ts";
+import type { Level, StopId } from "../src/game/level.ts";
 import { DISTRICTS, STOP_IDS } from "../src/game/world.ts";
 
 // Fixed numbers, so adding or reordering districts never re-carves old floors.
-const SEEDS: Record<StopId, number> = { rooftop: 1, arcade: 2, festival: 3, reef: 4, onsen: 5, rift: 6, inferno: 7, frost: 8, abyss: 9, doom: 10 };
+const SEEDS: Record<StopId, number> = { rooftop: 1, arcade: 2, festival: 3, reef: 4, onsen: 5, rift: 6, inferno: 7, frost: 8, abyss: 9, doom: 10, hanabi: 11, sky: 12 };
 
 const campaign: unknown[] = [];
 const solutions: Record<string, unknown> = {};
 let failed = 0;
 const only = process.argv[2];
+
+/** How many of a hundred goes of random turning end in a loss. */
+function danger(level: Level, ball: BallId) {
+  let seed = 5;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  let lost = 0;
+  for (let go = 0; go < 100; go++) {
+    const state = createState(level, ball);
+    while (state.status === "playing" && state.tick < 1800) {
+      const input = (Math.floor(random() * 3) - 1) as -1 | 0 | 1;
+      const ticks = 20 + Math.floor(random() * 100);
+      for (let t = 0; t < ticks && state.status === "playing"; t++) step(level, state, input);
+    }
+    if (state.status === "dead") lost++;
+  }
+  return lost;
+}
+
+// The two floors that open a later world teach something that can hurt. Of many
+// layouts, keep one where it does get you now and then, but not often: a floor
+// where it never can teaches nothing. Older floors are left as they are.
+const GENTLE: StopId[] = ["hanabi", "sky"];
+const RISK = 20;
 
 STOP_IDS.forEach((stop) => {
   PLANS[stop].forEach((_, i) => {
@@ -30,8 +53,17 @@ STOP_IDS.forEach((stop) => {
     const enter = recipe.shrine ? "pom" : ball;
     const started = Date.now();
     let tries = 0;
-    for (let attempt = 0; attempt < 60; attempt++) {
-      const seed = 7919 * SEEDS[stop] + 104729 * (i + 1) + attempt * 31;
+    const seedOfTry = (attempt: number) => 7919 * SEEDS[stop] + 104729 * (i + 1) + attempt * 31;
+    const attempts = Array.from({ length: 60 }, (_, attempt) => attempt);
+    if (GENTLE.includes(stop) && i < 2) {
+      const risk = attempts.map((attempt) => {
+        const level = generate(recipe, seedOfTry(attempt), id, name, "");
+        return level ? danger(level, enter) : 101;
+      });
+      attempts.sort((a, b) => Math.abs(risk[a]! - RISK) - Math.abs(risk[b]! - RISK) || a - b);
+    }
+    for (const attempt of attempts) {
+      const seed = seedOfTry(attempt);
       const level = generate(recipe, seed, id, name, DISTRICTS[stop].lines[i]!);
       if (!level) continue;
       tries++;

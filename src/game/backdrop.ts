@@ -9,6 +9,8 @@ const TAU = Math.PI * 2;
 
 /** Six hours per district, from the top of the sky down. */
 const SKIES: Record<StopId, [string, string, string][]> = {
+  hanabi: [["#131a3f", "#2a2a60", "#6a3f6e"], ["#0d1230", "#1d2150", "#4a2f66"], ["#1c1638", "#40275a", "#8a3f5a"], ["#0a1028", "#141c44", "#2c3566"], ["#22143a", "#56285a", "#b0505a"], ["#080b1e", "#10163a", "#1f2a56"]],
+  sky: [["#4fa8e0", "#85c6ee", "#cfeaf8"], ["#3f8fd6", "#72b4ea", "#bfe2f6"], ["#f2a67a", "#f7c99a", "#fce9c8"], ["#5ab6e6", "#98d4f0", "#e4f4f8"], ["#7a7fc0", "#c89ab8", "#f6c9a8"], ["#2f6fb8", "#5f9ad6", "#a8cfee"]],
   inferno: [["#2a0d14", "#5e1519", "#b32d1c"], ["#1c0a12", "#4a1020", "#9c2a2a"], ["#33110f", "#7a2414", "#d2511c"], ["#200a0a", "#55120f", "#a8261a"], ["#2c0f1c", "#62182a", "#c14a2a"], ["#14060a", "#380b10", "#7c1a14"]],
   frost: [["#16264f", "#2b4474", "#5b7bab"], ["#0f1c3d", "#1f3560", "#46679a"], ["#2a2f5e", "#55538a", "#a57fa0"], ["#132a4a", "#265070", "#5a93a8"], ["#0a1330", "#16244a", "#2f4670"], ["#3a3f70", "#76699a", "#e09a94"]],
   abyss: [["#0d3b4a", "#082835", "#04161f"], ["#0c3346", "#072132", "#03101c"], ["#10414a", "#092c36", "#041a22"], ["#0a2b45", "#061b30", "#030c1a"], ["#083540", "#05222c", "#021218"], ["#06202e", "#04141f", "#01080f"]],
@@ -183,6 +185,52 @@ function stillNew(c: C, stop: StopId, hour: number, w: number, h: number, unit: 
       c.stroke();
     }
     ridge(c, w, h, h * 0.92, h * 0.1, "#020d12", r, false);
+  } else if (stop === "hanabi") {
+    // Stars, a river town, and the drying racks of the workshop.
+    for (let i = 0; i < 70; i++) disc2(c, r() * w, r() * h * 0.55, 0.8 + r() * 1.4, "#fdf6d8");
+    ridge(c, w, h, h * 0.76, h * 0.14, "#1b1a3a", r, true);
+    for (let x = -30; x < w; ) {
+      const bw = 70 + r() * 110 * unit;
+      const top = h * (0.8 + r() * 0.08);
+      c.fillStyle = "#0e0d22";
+      c.beginPath();
+      c.moveTo(x - 14, top);
+      c.lineTo(x + bw / 2, top - 30 * unit - 14);
+      c.lineTo(x + bw + 14, top);
+      c.fill();
+      c.fillRect(x, top, bw, h);
+      windows(c, x, top + 8, bw, h - top, "#ffc25a", r);
+      x += bw + 20 + r() * 40;
+    }
+    // Strings of paper lanterns.
+    for (const y of [0.09, 0.15]) {
+      c.strokeStyle = INK;
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(0, h * y);
+      c.quadraticCurveTo(w / 2, h * (y + 0.07), w, h * y);
+      c.stroke();
+      for (let k = 1; k < 9; k++) {
+        const t = k / 9;
+        disc2(c, w * t, h * (y + 0.14 * t * (1 - t)) + 10 * unit + 6, 9 * unit + 4, k % 2 ? "#ff8a3d" : "#e4361f");
+      }
+    }
+  } else if (stop === "sky") {
+    for (let i = 0; i < 7; i++) cloud(c, r() * w, h * (0.08 + r() * 0.5), (30 + r() * 60) * unit + 8, "#ffffff", "rgba(90,140,200,0.4)");
+    ridge(c, w, h, h * 0.8, h * 0.16, "#8fc0a8", r, true);
+    ridge(c, w, h, h * 0.9, h * 0.1, "#5f9f78", r, true);
+    // Windmills on the ridge.
+    for (const x of [0.1, 0.9]) {
+      const px = w * (x + (hour % 3) * 0.02);
+      const s = 40 * unit + 14;
+      c.fillStyle = "#fdf6e6";
+      c.beginPath();
+      c.moveTo(px - s * 0.5, h);
+      c.lineTo(px - s * 0.28, h * 0.74);
+      c.lineTo(px + s * 0.28, h * 0.74);
+      c.lineTo(px + s * 0.5, h);
+      c.fill();
+    }
   } else {
     // A cracked moon over a town that is coming apart.
     const mx = w * (0.82 - (hour % 3) * 0.3);
@@ -293,6 +341,57 @@ function movingNew(c: C, stop: StopId, hour: number, w: number, h: number, t: nu
     disc2(c, x + 140 * s, y - 56 * s, 11 * s, "#ffe27a");
     disc2(c, x + 50 * s, y - 14 * s, 13 * s, "#ffe27a");
     disc2(c, x + 54 * s, y - 14 * s, 5 * s, INK);
+  } else if (stop === "hanabi") {
+    // Test shots going up over the river.
+    for (let i = 0; i < 4; i++) {
+      const life = t / 3.2 + i / 4;
+      const q = seeded(Math.floor(life) * 17 + i * 5 + hour);
+      const k = life % 1;
+      const x = w * (i % 2 ? 0.62 + q() * 0.34 : 0.04 + q() * 0.34);
+      const top = h * (0.12 + q() * 0.3);
+      const colour = ["#ff6a3d", "#ffd23f", "#7ee8f5", "#ff9ac0"][Math.floor(q() * 4)]!;
+      if (k < 0.3) {
+        disc2(c, x, h * 0.8 - (h * 0.8 - top) * (k / 0.3), 4, colour);
+        continue;
+      }
+      const open = (k - 0.3) / 0.7;
+      c.globalAlpha = 1 - open;
+      const reach = (60 + 130 * unit) * Math.sqrt(open);
+      for (let n = 0; n < 22; n++) {
+        const a = (n / 22) * TAU;
+        disc2(c, x + Math.cos(a) * reach, top + Math.sin(a) * reach + open * open * 40, 4.5 * (1 - open) + 1, colour);
+        disc2(c, x + Math.cos(a) * reach * 0.55, top + Math.sin(a) * reach * 0.55, 3 * (1 - open) + 0.5, "#fff7d6");
+      }
+      c.globalAlpha = 1;
+    }
+  } else if (stop === "sky") {
+    for (let i = 0; i < 4; i++) {
+      const x = wrap(r() * w + t * (8 + i * 5), w + 320) - 160;
+      cloud(c, x, h * (0.16 + r() * 0.5), (18 + r() * 30) * unit + 6, "#ffffff", "rgba(90,140,200,0.35)");
+    }
+    // Kites on long strings, and the windmill sails going round.
+    for (let i = 0; i < 4; i++) {
+      const x = w * (i % 2 ? 0.74 + r() * 0.2 : 0.06 + r() * 0.2) + Math.sin(t * 0.8 + i * 2) * 26;
+      const y = h * (0.12 + r() * 0.34) + Math.sin(t * 1.3 + i) * 16;
+      const s = 26 * unit + 12;
+      c.strokeStyle = INK;
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.moveTo(x, y + s * 1.3);
+      c.quadraticCurveTo(x + 40, y + h * 0.3, w / 2 + (x - w / 2) * 0.7, h);
+      c.stroke();
+      c.fillStyle = ["#e8552f", "#ffd23f", "#e8457a", "#fdf6e6"][i]!;
+      c.lineWidth = 2.5;
+      c.beginPath();
+      c.moveTo(x, y - s);
+      c.lineTo(x + s * 0.8, y);
+      c.lineTo(x, y + s * 1.3);
+      c.lineTo(x - s * 0.8, y);
+      c.closePath();
+      c.fill();
+      c.stroke();
+    }
+    for (const x of [0.1, 0.9]) pinwheel(c, w * (x + (hour % 3) * 0.02), h * 0.74, 44 * unit + 18, t * 1.6, "#e8552f");
   } else {
     for (let i = 0; i < 80; i++) {
       const x = wrap(r() * w - t * (16 + r() * 30), w);
@@ -327,7 +426,7 @@ function movingNew(c: C, stop: StopId, hour: number, w: number, h: number, t: nu
   }
 }
 
-const NEW: StopId[] = ["inferno", "frost", "abyss", "doom"];
+const NEW: StopId[] = ["inferno", "frost", "abyss", "doom", "hanabi", "sky"];
 
 /** The part that does not move. */
 function still(c: C, stop: StopId, hour: number, w: number, h: number, r: () => number) {

@@ -1,7 +1,7 @@
 // What a level is made of. Positions are board units, y down, centre (0, 0).
 import type { BallId } from "./balls.ts";
 
-export type StopId = "rooftop" | "arcade" | "festival" | "reef" | "onsen" | "rift" | "inferno" | "frost" | "abyss" | "doom";
+export type StopId = "rooftop" | "arcade" | "festival" | "reef" | "onsen" | "rift" | "inferno" | "frost" | "abyss" | "doom" | "hanabi" | "sky";
 export type Point = { x: number; y: number };
 export type Segment = { ax: number; ay: number; bx: number; by: number };
 
@@ -15,7 +15,8 @@ export type WallKind =
   | "red" // gone once the lantern switch is lit
   | "blue" // appears once the lantern switch is lit
   | "compass" // open only while down points along its arrow
-  | "oneway"; // lets you through along its arrow
+  | "oneway" // lets you through along its arrow
+  | "locked"; // opens once you have the key
 
 export type Wall = Segment & {
   kind: WallKind;
@@ -29,7 +30,7 @@ export type Wall = Segment & {
   bit: number;
 };
 
-export type ZoneKind = "boost" | "fan" | "water" | "ice" | "mud";
+export type ZoneKind = "boost" | "fan" | "water" | "ice" | "mud" | "magnet";
 export type Zone = Point & { kind: ZoneKind; r: number; dx: number; dy: number; period: number; on: number; offset: number };
 export type Gloom = Point & { r: number; bx: number; by: number; period: number; offset: number };
 
@@ -102,9 +103,24 @@ export type Level = {
   /** The lights cut out now and then. Looks only. */
   dark: { period: number; off: number } | null;
   crates: Crate[];
+  /** Round bombs that roll as the board turns. A hard knock sets one off. */
+  bombs: Point[];
+  /** Spiky balloons that drift the other way: up, as the board turns. */
+  balloons: Point[];
+  /** Opens every locked door on the floor. */
+  keyAt: Point | null;
+  /** A daily room has several shrines, and the order to visit things in. */
+  shrines?: (Point & { ball: BallId })[];
+  route?: Point[];
 };
 
+export const shrinesOf = (level: Level) => level.shrines ?? (level.shrine ? [level.shrine] : []);
+
 export const CRATE_HALF = 16;
+export const BOMB_RADIUS = 13;
+export const BALLOON_RADIUS = 15;
+/** How far a bomb going off reaches. */
+export const BLAST_RADIUS = 74;
 export const BUMPER_RADIUS = 14;
 export const WALL_RADIUS = 7;
 export const CRUMBLE_RADIUS = 36;

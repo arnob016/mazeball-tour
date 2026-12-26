@@ -2,7 +2,7 @@
 // spirits. Each district has its own host, ball and floor names.
 import type { StopId } from "./level.ts";
 
-export const STOP_IDS: StopId[] = ["rooftop", "inferno", "arcade", "frost", "festival", "abyss", "reef", "onsen", "doom", "rift"];
+export const STOP_IDS: StopId[] = ["rooftop", "hanabi", "inferno", "sky", "arcade", "frost", "festival", "abyss", "reef", "onsen", "doom", "rift"];
 
 export type District = {
   name: string;
@@ -105,6 +105,36 @@ export const DISTRICTS: Record<StopId, District> = {
       "This is what has been spinning your town. Let's stop it.",
     ],
     levels: ["True North", "Hop To It", "Star Comb", "Sludge Field", "Event Edge", "The Source"],
+  },
+  hanabi: {
+    name: "Hanabi Works",
+    tagline: "The firework shed, the night before the big show",
+    host: { name: "Pon", role: "Firework maker (a tanuki)" },
+    cheers: { wisp: "Got a spark!", gate: "Gate's open. Scoot!", oops: "Kaboom! Again.", great: "What a bang-up run!", okay: "Still in one piece!" },
+    lines: [
+      "Bombs roll when you turn the floor. Keep out of their way!",
+      "Two of them now. A long hard drop sets a bomb off.",
+      "The shrine gives you the Helmet. Bombs just bounce off it.",
+      "Those scrap magnets pull you in. Swing wide, or use them.",
+      "Cracked walls give way if a bomb goes off beside them.",
+      "The whole stock is loose. Mind your head!",
+    ],
+    levels: ["First Fuse", "Short Wick", "Powder Room", "Scrap Magnet", "Twin Kilns", "Big Bang"],
+  },
+  sky: {
+    name: "Kite Hill",
+    tagline: "High above town, where the wind keeps the post",
+    host: { name: "Piyo", role: "Courier (a sparrow)" },
+    cheers: { wisp: "Caught one!", gate: "The gate's open!", oops: "Pop! Try again.", great: "You flew through that!", okay: "Delivered." },
+    lines: [
+      "Spiky balloons float up, not down. Turn and they swim the other way.",
+      "A locked door! Find the key first.",
+      "The shrine makes you Mochi, who sticks to walls, even overhead.",
+      "Narrow in the middle. Time it with the balloons.",
+      "Triangle rooms. Corners catch everything.",
+      "The top of the hill. Key, shrine, and watch the sky.",
+    ],
+    levels: ["Updraft", "Spare Key", "Sticky Steps", "Hourglass", "Paper Prism", "Sky Frame"],
   },
   inferno: {
     name: "Oni Furnace",

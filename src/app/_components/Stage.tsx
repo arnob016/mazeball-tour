@@ -17,7 +17,7 @@ import { seedOf } from "~/game/thumbnail";
 
 const LEFT_KEYS = ["ArrowLeft", "KeyA"];
 const RIGHT_KEYS = ["ArrowRight", "KeyD"];
-const OUCH = { gloom: "EEK!", fall: "AAAH...", time: "TIME!", lava: "SIZZLE!", fire: "SCORCH!", beam: "ZAP!", hunter: "CAUGHT!" };
+const OUCH = { gloom: "EEK!", fall: "AAAH...", time: "TIME!", lava: "SIZZLE!", fire: "SCORCH!", beam: "ZAP!", hunter: "CAUGHT!", bomb: "KABOOM!", balloon: "POP!" };
 
 const count = (bits: number) => {
   let n = 0;
@@ -126,7 +126,7 @@ export function Stage(props: Props) {
     let seen: State | null = null;
     let blew = 0; // the gust as last heard
     let flipped = false;
-    let had = { wisps: 0, charm: false, lit: false, zone: null as State["zone"] };
+    let had = { wisps: 0, charm: false, lit: false, zone: null as State["zone"], keyed: false };
     // Where things were one tick ago, to draw smoothly between physics ticks.
     let before = { x: 0, y: 0, angle: 0 };
     // After a retry the floor swings back upright instead of jumping there.
@@ -171,7 +171,7 @@ export function Stage(props: Props) {
         seen = run.state;
         swing = !calm && swingLevel === level ? Math.atan2(Math.sin(shownAngle), Math.cos(shownAngle)) : 0;
         swingLevel = level;
-        had = { wisps: 0, charm: false, lit: false, zone: null };
+        had = { wisps: 0, charm: false, lit: false, zone: null, keyed: false };
         before = { x: seen.x, y: seen.y, angle: 0 };
         owed = 0;
         blew = 0;
@@ -229,6 +229,23 @@ export function Stage(props: Props) {
           effects.current.puff(to.x, to.y);
           effects.current.word(to.x, to.y, "THUD!", "#ffb14a");
         }
+        if (state.blast >= 0) {
+          const to = scene.project(state.foes[state.blast * 4]!, state.foes[state.blast * 4 + 1]!, mazeAngle(state));
+          const bomb = state.blast < level.bombs.length;
+          if (bomb) {
+            sound.smash();
+            shake(9);
+            buzz(30);
+          } else sound.bump();
+          effects.current.puff(to.x, to.y);
+          effects.current.word(to.x, to.y, bomb ? "BOOM!" : "POP!", bomb ? "#ffb14a" : "#ff9ac0");
+        }
+        if (state.keyed && !had.keyed) {
+          had.keyed = true;
+          sound.key();
+          say("UNLOCKED!", "#ffd23f");
+          ring("#ffd23f");
+        }
         if (state.morphed) {
           sound.morph();
           say(`${BALLS[state.ball].name.toUpperCase()}!`, BALLS[state.ball].body);
@@ -266,6 +283,7 @@ export function Stage(props: Props) {
             sound.squelch();
             say("SPLAT", "#c4d860");
           } else if (state.zone === "ice") say("SLIDE~", "#dff6ff");
+          else if (state.zone === "magnet" && !BALLS[state.ball].drifts && !BALLS[state.ball].floats) say("YOINK!", "#b9c6ff");
         }
 
         const time = state.tick * DT;
@@ -345,6 +363,10 @@ export function Stage(props: Props) {
       cancelAnimationFrame(frame);
       observer.disconnect();
       scene.dispose();
+      // Once the canvas has really left the page, give its 3D context back:
+      // a browser keeps only so many and drops the oldest, the map's pictures.
+      // (Dev mode runs effects twice on one canvas, which must keep it.)
+      setTimeout(() => canvas.isConnected || scene.release());
       roll(0);
     };
   }, []);
@@ -357,7 +379,7 @@ export function Stage(props: Props) {
   const lift = (e: React.PointerEvent) => touches.current.delete(e.pointerId);
 
   // The floor keeps clear of the title, and of the talk box on narrower screens.
-  const field = `absolute inset-x-0 top-0 bottom-0 max-sm:portrait:top-28 ${props.picker ? "max-sm:portrait:bottom-52" : "max-sm:portrait:bottom-32"} sm:top-20 max-xl:sm:landscape:bottom-32 short:top-0 short:bottom-0 transition-[translate] duration-500 ${props.aside ? "md:-translate-x-[15%]" : ""}`;
+  const field = `absolute inset-x-0 top-0 bottom-0 max-sm:portrait:top-28 ${props.picker ? "max-sm:portrait:bottom-52" : "max-sm:portrait:bottom-32"} sm:top-20 max-xl:sm:landscape:bottom-32 max-xl:sm:portrait:bottom-32 short:top-0 short:bottom-0 transition-[translate] duration-500 ${props.aside ? "md:-translate-x-[15%]" : ""}`;
 
   return (
     <>

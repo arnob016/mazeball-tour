@@ -44,17 +44,19 @@ chevrons, swirl portals, side turn-speed slider or unlockable ball skins.
 | Last Hour | clock notches, loose stones | cracks |
 | The Psychic Rift | hovering crystals | amber studs |
 
-## The six balls (`balls.ts`, `ballArt.ts`)
+## The eight balls (`balls.ts`, `ballArt.ts`)
 
 Plain balls, no faces, ears or moods (the user found those bad). Told apart by
 colour and one marking: Core (orange, cream band), Iron (slate, rivets), Ghost
 (pale, see-through, dashed outline), Bubble (clear), Bead (small green, band),
-Rubber (pink, two bands). All wear one hard shadow and one shine.
+Rubber (pink, two bands), Helmet (navy, gold band and crest), Mochi (teal,
+dusted with white spots). All wear one hard shadow and one shine. Iron, Ghost,
+Bubble and Helmet wear a wide contrasting band so half of them always stands out.
 
 ## Districts
 
-Order in the game: rooftop, Oni Furnace, arcade, Yuletide Peak, festival,
-Midnight Trench, aquarium, springs, Last Hour, rift.
+Order in the game: rooftop, Hanabi Works, Oni Furnace, Kite Hill, arcade,
+Yuletide Peak, festival, Midnight Trench, aquarium, springs, Last Hour, rift.
 
 | District | Host | Look | Ball and fittings |
 |---|---|---|---|
@@ -68,6 +70,11 @@ Midnight Trench, aquarium, springs, Last Hour, rift.
 | Yuletide Peak | Pip, reindeer | snow, firs with lights, sleigh | blizzard gusts, ice, snowmen |
 | Midnight Trench | Lumi, anglerfish | black water, kelp, giant angler | whirlpools that reverse turning, jellyfish, follower |
 | Last Hour | Corvo, crow | cracked moon, ruins, lightning | sweeping beams, blackouts, the Reaper |
+| Hanabi Works | Pon, tanuki | night, fireworks, straw mats, red lacquer and shells | bombs that roll with the turning, scrap magnets, Helmet |
+| Kite Hill | Piyo, sparrow | day sky, kites, windmills, bunting | spiked balloons that float the other way, locked doors and keys, Mochi |
+
+Bombs and balloons are drawn a quarter bigger than they collide, to be seen on
+a phone.
 
 Every new world must look different at a glance and play differently; a
 repaint of the same maze is what the user called boring. Dangers need to

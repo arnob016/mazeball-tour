@@ -6,14 +6,18 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { BALL_IDS, BALLS, type BallId } from "../src/game/balls.ts";
-import { buildFloor, dailyId, dailySeed, floorRecipe } from "../src/game/endless.ts";
+import { buildDaily, DAILY_FLOORS, dailyRooms } from "../src/game/daily.ts";
+import table from "../src/game/daily.json" with { type: "json" };
+import { proveAttempt } from "../src/game/pick.ts";
+import { buildFloor, dailyId, dailySeed, floorRecipe, floorStop } from "../src/game/endless.ts";
 import { BARRIER } from "../src/game/generate.ts";
 import type { Level, WallKind } from "../src/game/level.ts";
 import { CAMPAIGN } from "../src/game/levels.ts";
 import { dcos, dsin } from "../src/game/math.ts";
 import { nameKey, nameProblem } from "../src/game/names.ts";
 import { record, simulate, type Replay } from "../src/game/replay.ts";
-import { RULES } from "../src/game/rules.ts";
+import { ENDLESS_RULES, RULES } from "../src/game/rules.ts";
+import { recipeFor } from "../src/game/plans.ts";
 import { createState, DT, GRAVITY, HZ, mazeAngle, step } from "../src/game/sim.ts";
 import { solve } from "../src/game/solver.ts";
 
@@ -37,7 +41,7 @@ test("replays are run-length encoded", () => {
 });
 
 test("every floor has a stored run that still wins in the same time", () => {
-  assert.equal(CAMPAIGN.length, 60);
+  assert.equal(CAMPAIGN.length, 72);
   for (const { level, ball } of CAMPAIGN) {
     const solution = solutions[level.id];
     assert.ok(solution, `${level.id}: run "npm run campaign"`);
@@ -69,7 +73,7 @@ function room(kind: WallKind): Level {
     walls: [wall(-300, 100, 300, 100), wall(-300, -100, -300, 100), wall(300, -100, 300, 100), wall(0, -100, 0, 100, kind)],
     posts: [], start: { x: -150, y: 70 }, goal: { x: 250, y: 70 }, wisps: [], charm: null, shrine: null,
     switchAt: null, glooms: [], crumbles: [], bumpers: [], zones: [],
-    lava: [], shooters: [], whirls: [], beams: [], hunter: null, gust: null, dark: null, crates: [],
+    lava: [], shooters: [], whirls: [], beams: [], hunter: null, gust: null, dark: null, crates: [], bombs: [], balloons: [], keyAt: null,
   };
 }
 
@@ -105,7 +109,7 @@ test("friends fall differently", () => {
   assert.ok(speed("pom") > speed("yurei"));
   assert.ok(speed("yurei") > speed("awa"));
   assert.ok(Math.abs(speed("pom") - GRAVITY * 24 * DT) < 1e-3);
-  assert.equal(Object.keys(BALLS).length, 6);
+  assert.equal(Object.keys(BALLS).length, 8);
 });
 
 test("turning the floor only changes which way is down", () => {
@@ -135,9 +139,9 @@ test("every charm has a route to it", () => {
 
 test("the campaign uses every mechanic", () => {
   const kinds = new Set(CAMPAIGN.flatMap((e) => e.level.walls.map((w) => w.kind)));
-  assert.equal(kinds.size, 10, [...kinds].join());
+  assert.equal(kinds.size, 11, [...kinds].join());
   const zones = new Set(CAMPAIGN.flatMap((e) => e.level.zones.map((z) => z.kind)));
-  assert.equal(zones.size, 5, [...zones].join());
+  assert.equal(zones.size, 6, [...zones].join());
   for (const key of ["glooms", "crumbles", "bumpers"] as const) assert.ok(CAMPAIGN.some((e) => e.level[key].length), key);
   assert.ok(CAMPAIGN.some((e) => e.level.switchAt));
 });
@@ -147,6 +151,69 @@ test("endless floors are the same every time, and grow", () => {
   assert.equal(seed, dailySeed("daily-2026-12-25"));
   assert.deepEqual(buildFloor(seed, 7, 0), buildFloor(seed, 7, 0));
   assert.ok(floorRecipe(seed, 0).size < floorRecipe(seed, 15).size);
+});
+
+test("an endless run opens gently, then takes its own course", () => {
+  const lengths = new Set<number>();
+  let loans = 0;
+  for (let seed = 1; seed <= 50; seed++) {
+    assert.deepEqual([floorStop(seed, 0), floorRecipe(seed, 0).shape, floorRecipe(seed, 0).size], ["rooftop", "ring", 0]);
+    for (let floor = 1, from = 1; floor < 30; floor++) {
+      if (floorStop(seed, floor) !== floorStop(seed, from)) {
+        lengths.add(floor - from);
+        from = floor;
+      }
+      const { loan, beam, hunter, bombs, balloons, lava, fire, gloom, patrol, crumble, guardian } = floorRecipe(seed, floor);
+      assert.ok(floor >= 2 || ![bombs, balloons, lava, fire, gloom, patrol, crumble, guardian, beam, hunter].some(Boolean), `seed ${seed}, floor ${floor + 1}`);
+      assert.ok(floor >= 5 || (!beam && !hunter), `seed ${seed}, floor ${floor + 1}`);
+      assert.ok(!loan || floor >= 8);
+      if (loan) loans++;
+    }
+  }
+  assert.deepEqual([...lengths].sort(), [1, 2, 3]);
+  assert.ok(loans > 0);
+});
+
+test("the daily run is five rooms that use everything", () => {
+  for (let day = 0; day < 20; day++) {
+    const rooms = dailyRooms(dailySeed(dailyId(Date.UTC(2027, 0, 1 + day))));
+    assert.equal(rooms.length, DAILY_FLOORS);
+    assert.equal(new Set(rooms.map((room) => room.stop)).size, DAILY_FLOORS);
+    assert.equal(new Set(rooms.flatMap((room) => room.mechanisms.flatMap((m) => Object.keys(m)))).size, 25);
+    assert.equal(new Set(rooms.flatMap((room) => room.forms)).size, 7);
+    for (const room of rooms) assert.equal(new Set(room.forms).size, 4);
+  }
+});
+
+test("a daily room has four shrines and four spirits, and can be finished", () => {
+  const seed = dailySeed("daily-2027-01-01");
+  for (let floor = 0; floor < DAILY_FLOORS; floor++) {
+    let found = false;
+    for (let attempt = 0; attempt < 8 && !found; attempt++) {
+      const level = buildDaily(seed, floor, attempt);
+      if (!level || !solve(level, { ball: "pom", width: 500, maxSeconds: 150 })) continue;
+      found = true;
+      assert.deepEqual([level.wisps.length, level.shrines?.length], [4, 4]);
+    }
+    assert.ok(found, `room ${floor + 1}`);
+  }
+});
+
+test("a crowded floor still gets built", () => {
+  // Deep or small floors that had no room for everything on the first tries.
+  for (const [seed, floor] of [[104732, 28], [63358, 6], [134629, 6], [8587781, 24]] as const)
+    assert.ok(Array.from({ length: 40 }, (_, attempt) => attempt).some((a) => buildFloor(seed, floor, a)), `seed ${seed}, floor ${floor + 1}`);
+});
+
+test("the daily rooms worked out ahead are still right", () => {
+  const rooms = table as Record<string, number[]>;
+  assert.equal(Object.keys(rooms).length, 737);
+  // A change to mazes or physics shows up here: run "npm run daily".
+  for (const date of ["2027-03-09", "2028-11-20"]) {
+    const seed = dailySeed(`daily-${date}`);
+    for (let floor = 0; floor < DAILY_FLOORS; floor++)
+      assert.deepEqual(proveAttempt(seed, floor, true), { attempt: rooms[seed]![floor], proven: true }, `${date}, room ${floor + 1}`);
+  }
 });
 
 test("endless floors can be built and finished", () => {
@@ -222,19 +289,108 @@ test("the blizzard shoves a light ball but not Iron", () => {
   assert.ok(Math.abs(moved("goro")) < 1);
 });
 
-test("changing how the game plays means raising the rules version", () => {
+// Words and newer fields a floor does not use are left out, so that adding a
+// new kind of thing does not look like a change to the floors without it.
+const NEWER = new Set(["bombs", "balloons", "keyAt"]);
+const played = (key: string, value: unknown) =>
+  key === "hint" || (NEWER.has(key) && (value === null || (Array.isArray(value) && !value.length))) ? undefined : value;
+const fingerprint = (stops: (stop: string) => boolean) => {
   const hash = createHash("sha1");
-  const noWords = (key: string, value: unknown) => (key === "hint" ? undefined : value);
-  for (const { level, ball } of CAMPAIGN) {
+  for (const { level, ball } of CAMPAIGN.filter((e) => stops(e.level.stop))) {
     const end = simulate(level, solutions[level.id]!.replay, ball);
-    hash.update(JSON.stringify([level, end.x, end.y, end.tick], noWords));
+    hash.update(JSON.stringify([level, end.x, end.y, end.tick], played));
   }
-  for (let floor = 0; floor < 30; floor++) hash.update(JSON.stringify(buildFloor(12345, floor, 0), noWords));
-  assert.deepEqual(
-    [RULES, hash.digest("hex").slice(0, 12)],
-    [2, "1210e33fcb5b"],
-    "Old scores no longer compare: raise RULES in src/game/rules.ts, then update both values here.",
-  );
+  return hash.digest("hex").slice(0, 12);
+};
+const CHANGED = "Old scores no longer compare: raise the version in src/game/rules.ts, then update the values here.";
+
+test("changing how the campaign plays means raising the rules version", () => {
+  const later = (stop: string) => stop === "hanabi" || stop === "sky";
+  assert.deepEqual([RULES, fingerprint((s) => !later(s)), fingerprint(later)], [2, "3e263b4ce090", "2b411678f68d"], CHANGED);
+});
+
+test("changing endless floors means raising the endless version", () => {
+  const hash = createHash("sha1");
+  for (let floor = 0; floor < 30; floor++) hash.update(JSON.stringify(buildFloor(12345, floor, 0), played));
+  for (let floor = 0; floor < DAILY_FLOORS; floor++) hash.update(JSON.stringify(buildDaily(12345, floor, 0), played));
+  assert.deepEqual([ENDLESS_RULES, hash.digest("hex").slice(0, 12)], [3, "164e9c1be566"], CHANGED);
+});
+
+test("a bomb rolls as the floor turns, and catches a soft ball", () => {
+  const { level, state } = resting({ bombs: [{ x: 150, y: 80 }] });
+  const from = state.foes[0]!;
+  run(level, state, HZ / 4, -1);
+  run(level, state, HZ / 4, 1);
+  assert.notEqual(Math.round(state.foes[0]!), Math.round(from));
+  Object.assign(state, { x: state.foes[0]!, y: state.foes[1]!, status: "playing" });
+  step(level, state, 0);
+  assert.equal(state.cause, "bomb");
+});
+
+test("a hard drop sets a bomb off, and it breaks cracked walls", () => {
+  const level = { ...room("cracked"), bombs: [{ x: 40, y: 80 }] };
+  const state = createState(level, "kabu");
+  Object.assign(state.foes, [40, -70, 0, 560]);
+  run(level, state, HZ);
+  assert.equal(state.gone, 1);
+  assert.equal(state.smashed, 1);
+  assert.equal(state.status, "playing");
+});
+
+test("the Helmet shoves bombs and pops balloons", () => {
+  for (const kind of ["bombs", "balloons"] as const) {
+    const level = { ...room("solid"), [kind]: [{ x: 100, y: 0 }] };
+    const state = createState(level, "kabu");
+    Object.assign(state, { x: state.foes[0]!, y: state.foes[1]!, vx: 0, vy: 0 });
+    step(level, state, 0);
+    assert.equal(state.status, "playing", kind);
+    if (kind === "balloons") assert.equal(state.gone, 1);
+    else assert.ok(Math.hypot(state.foes[0]! - state.x, state.foes[1]! - state.y) > 28);
+  }
+});
+
+test("a balloon drifts the opposite way to the ball", () => {
+  const { level, state } = resting({ balloons: [{ x: 150, y: 0 }] });
+  state.y = 0;
+  state.vx = state.vy = 0;
+  Object.assign(state.foes, [150, 0, 0, 0]);
+  run(level, state, HZ / 4);
+  assert.ok(state.y > 0 && state.foes[1]! < 0);
+});
+
+test("Mochi holds on to a wall that would drop any other ball", () => {
+  const hangs = (ball: BallId) => {
+    const level = room("solid");
+    const state = createState(level, ball);
+    // Turn until the floor it rests on is well past upright.
+    run(level, state, Math.round(HZ * 0.7), 1);
+    run(level, state, HZ);
+    return state.y > 55;
+  };
+  assert.ok(hangs("mochi"));
+  assert.ok(!hangs("pom"));
+});
+
+test("a locked door needs the key", () => {
+  for (const keyed of [false, true]) {
+    const level = { ...room("locked"), keyAt: keyed ? { x: -150, y: 77 } : null };
+    const state = createState(level);
+    run(level, state, HZ / 2, 1);
+    run(level, state, HZ * 6);
+    assert.equal(state.x > 20, keyed);
+  }
+});
+
+test("every new floor holds what its plan asks for", () => {
+  for (const stop of ["hanabi", "sky"] as const) {
+    levelsIn(stop).forEach(({ level }, i) => {
+      const plan = recipeFor(stop, i);
+      assert.equal(level.bombs.length, plan.bombs ?? 0, level.id);
+      assert.equal(level.balloons.length, plan.balloons ?? 0, level.id);
+      assert.equal(!!level.keyAt, !!plan.lock, level.id);
+      assert.equal(level.shrine?.ball, plan.shrine, level.id);
+    });
+  }
 });
 
 test("crates never shut a floor off", () => {

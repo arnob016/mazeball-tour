@@ -1,15 +1,19 @@
-// The six balls, plain: a colour, one marking and a shine.
+// The eight balls, plain: a colour, one marking and a shine.
 import { BALLS, type BallId } from "./balls.ts";
 import { INK } from "./theme.ts";
 
 const TAU = Math.PI * 2;
 
 /** Seen through: drawn with a lighter body. */
-export const SEE_THROUGH: Partial<Record<BallId, number>> = { yurei: 0.72, awa: 0.45 };
+export const SEE_THROUGH: Partial<Record<BallId, number>> = { yurei: 0.85, awa: 0.6 };
+
+/** Iron, Ghost and Bubble are grey or pale, and vanished into some floors. A
+ * wide band in a contrasting colour means half of them always stands out. */
+export const BANDED: Partial<Record<BallId, true>> = { goro: true, yurei: true, awa: true, kabu: true };
 
 /** The colour of each ball's marking. */
 export const MARK: Record<BallId, string> = {
-  pom: "#ffe3c2", goro: "#c3ccda", yurei: "#a9bde8", awa: "#e8fbff", mame: "#d6f3b8", pyon: "#ffe0ec",
+  pom: "#ffe3c2", goro: "#eef2f8", yurei: "#5a6fe0", awa: "#1f6fd0", mame: "#d6f3b8", pyon: "#ffe0ec", kabu: "#ffd23f", mochi: "#fdf6e6",
 };
 
 /** A flat picture of a ball, radius r, centred on (0, 0). */
@@ -26,13 +30,24 @@ export function drawBall(c: CanvasRenderingContext2D, r: number, id: BallId) {
   c.clip();
   c.strokeStyle = c.fillStyle = MARK[id];
   c.lineWidth = r * (id === "pyon" ? 0.1 : 0.2);
+  if (BANDED[id]) c.fillRect(-r, -r * 0.3, r * 2, r * 0.6);
   if (id === "goro") {
+    c.fillStyle = BALLS.goro.body; // rivets punched out of the band
     for (const [x, y] of [[-0.45, 0.25], [0, 0.42], [0.45, 0.25]] as const) {
       c.beginPath();
       c.arc(x * r, y * r, r * 0.09, 0, TAU);
       c.fill();
     }
-  } else if (id !== "awa") {
+  } else if (id === "mochi") {
+    // Dusted with flour.
+    for (const [x, y, s] of [[-0.5, 0.15, 0.13], [0.05, 0.42, 0.16], [0.5, 0.05, 0.11], [0.18, -0.2, 0.09], [-0.2, 0.62, 0.09]] as const) {
+      c.beginPath();
+      c.arc(x * r, y * r, s * r, 0, TAU);
+      c.fill();
+    }
+  } else if (id === "kabu") {
+    c.fillRect(-r * 0.14, -r, r * 0.28, r * 0.75); // the crest
+  } else if (!BANDED[id]) {
     for (const y of id === "pyon" ? [0.15, 0.45] : [0.25]) {
       c.beginPath();
       c.ellipse(0, (y - 0.45) * r, r * 1.15, r * 0.62, 0, 0.1, Math.PI - 0.1);

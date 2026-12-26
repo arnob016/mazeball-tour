@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test scripts/*.test.ts",
     "campaign": "node scripts/campaign.ts",
+    "daily": "node scripts/daily.ts",
     "scores": "node --env-file=.env scripts/scores.ts",
     "scores:live": "node --env-file=.env.production.local scripts/scores.ts",
     "db:push:live": "node --env-file=.env.production.local node_modules/drizzle-kit/bin.cjs push"

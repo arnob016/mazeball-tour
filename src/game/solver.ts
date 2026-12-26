@@ -16,13 +16,13 @@ function fields(level: Level) {
   const blocked = new Map<string, Uint8Array>();
   const cache = new Map<string, Float64Array>();
 
-  const obstacles = (id: BallId, lit: boolean, landed: number) => {
-    const k = `${id}${lit}${landed}`;
+  const obstacles = (id: BallId, lit: boolean, landed: number, keyed: boolean) => {
+    const k = `${id}${lit}${landed}${keyed}`;
     let grid = blocked.get(k);
     if (grid) return grid;
     grid = new Uint8Array(size * size);
     const ball = BALLS[id];
-    const passes = { paper: ball.drifts, grate: ball.squeezes, hurdle: ball.hops, pit: ball.floats, cracked: ball.smashes, red: lit, blue: !lit, compass: true, oneway: true, solid: false };
+    const passes = { paper: ball.drifts, grate: ball.squeezes, hurdle: ball.hops, pit: ball.floats, cracked: ball.smashes, red: lit, blue: !lit, compass: true, oneway: true, solid: false, locked: keyed };
     const reach = Math.min(ball.radius, 14) + WALL_RADIUS - 3;
     const crates = level.crates.flatMap((c, i) => (landed & (1 << i) ? c.sides : []));
     for (const wall of [...level.walls, ...crates]) {
@@ -39,11 +39,11 @@ function fields(level: Level) {
     return grid;
   };
 
-  return (target: Point, id: BallId, lit: boolean, landed = 0) => {
-    const k = `${target.x},${target.y},${id},${lit},${landed}`;
+  return (target: Point, id: BallId, lit: boolean, landed = 0, keyed = true) => {
+    const k = `${target.x},${target.y},${id},${lit},${landed},${keyed}`;
     let dist = cache.get(k);
     if (!dist) {
-      const grid = obstacles(id, lit, landed);
+      const grid = obstacles(id, lit, landed, keyed);
       dist = new Float64Array(size * size).fill(Infinity);
       const queue = [index(target.x, target.y)];
       dist[queue[0]!] = 0;
@@ -77,7 +77,22 @@ export function solve(
   if (charm && level.charm) first.push({ at: level.charm, met: (s) => s.charm });
   if (shrine) first.push({ at: shrine, met: (s) => s.ball === shrine.ball });
   if (lantern) first.push({ at: lantern, met: (s) => s.lit });
+  const lock = level.keyAt;
+  if (lock) first.push({ at: lock, met: (s) => s.keyed });
 
+  // A daily room says its own order.
+  const forms = level.shrines ?? [];
+  const rank = (id: BallId) => forms.findIndex((f) => f.ball === id);
+  const waypoint = (p: Point): Goal => {
+    const same = (q: Point | null) => !!q && q.x === p.x && q.y === p.y;
+    const form = forms.findIndex(same);
+    if (form >= 0) return { at: p, met: (s) => rank(s.ball) >= form };
+    if (same(level.keyAt)) return { at: p, met: (s) => s.keyed };
+    if (same(level.switchAt)) return { at: p, met: (s) => s.lit };
+    const wisp = level.wisps.findIndex(same);
+    if (wisp >= 0) return { at: p, met: (s) => (s.wisps & (1 << wisp)) !== 0 };
+    return { at: p, met: (s) => s.status === "won" };
+  };
   // The order to gather wisps in: the shortest tour that ends at the way out.
   const after = shrine?.ball ?? ball;
   const lit = !!lantern;
@@ -94,9 +109,9 @@ export function solve(
     }
     for (const i of left) order(left.filter((j) => j !== i), [...done, i], level.wisps[i]!, cost + between(here, level.wisps[i]!));
   };
-  order(best, [], from, 0);
+  if (!level.route) order(best, [], from, 0);
 
-  const goals: Goal[] = [
+  const goals: Goal[] = level.route?.map(waypoint) ?? [
     ...first,
     ...best.map((i) => ({ at: level.wisps[i]!, met: (s: State) => (s.wisps & (1 << i)) !== 0 })),
     { at: level.goal, met: (s) => s.status === "won" },
@@ -104,13 +119,15 @@ export function solve(
   // Distance still to walk after reaching each goal.
   const rest = new Array<number>(goals.length).fill(0);
   for (let i = goals.length - 2; i >= 0; i--) {
-    const d = between(goals[i]!.at, goals[i + 1]!.at);
+    // In a daily room each stretch is walked by the ball of the last shrine.
+    const taken = level.route ? forms.filter((f) => goals.slice(0, i + 1).some((g) => g.at.x === f.x && g.at.y === f.y)).at(-1)?.ball : undefined;
+    const d = level.route ? field(goals[i + 1]!.at, taken ?? ball, true)(goals[i]!.at.x, goals[i]!.at.y) : between(goals[i]!.at, goals[i + 1]!.at);
     rest[i] = rest[i + 1]! + (Number.isFinite(d) ? d : 400);
   }
   const score = (s: State) => {
     let stage = 0;
     while (stage < goals.length - 1 && goals[stage]!.met(s)) stage++;
-    const d = field(goals[stage]!.at, s.ball, s.lit, s.crates)(s.x, s.y);
+    const d = field(goals[stage]!.at, s.ball, s.lit, s.crates, s.keyed)(s.x, s.y);
     return (Number.isFinite(d) ? d : 3000) + rest[stage]! + (goals.length - stage) * 60;
   };
 
@@ -129,7 +146,8 @@ export function solve(
       Math.round(s.x / 14), Math.round(s.y / 14), Math.round(s.vx / 80), Math.round(s.vy / 80),
       Math.round((mazeAngle(s) % 6.283) / (compass ? 0.3 : 0.2)), s.ball, s.wisps, s.lit, s.smashed, s.crumbled, s.charm, s.crates,
       period ? Math.floor(((s.tick * DT) % period) / 0.3) : 0,
-      s.flipped > 0,
+      s.flipped > 0, s.keyed, s.gone,
+      s.foes.map((v, i) => (i % 4 < 2 ? Math.round(v / 40) : 0)).join(),
       level.hunter ? `${Math.round(s.hx / 40)},${Math.round(s.hy / 40)}` : "",
     ].join();
 
@@ -163,7 +181,7 @@ export function solve(
     beam = [];
     for (const { node } of next) {
       const s = node.state;
-      const place = `${Math.round(s.x / 55)},${Math.round(s.y / 55)},${s.ball},${s.wisps},${s.lit},${s.smashed}`;
+      const place = `${Math.round(s.x / 55)},${Math.round(s.y / 55)},${s.ball},${s.wisps},${s.lit},${s.smashed},${s.keyed},${s.gone}`;
       const count = perPlace.get(place) ?? 0;
       if (count >= width / 25) continue;
       perPlace.set(place, count + 1);

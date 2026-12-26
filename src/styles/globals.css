@@ -157,6 +157,9 @@ a, button { cursor: pointer; }
 .alive-awa { animation: ball-awa 4.4s ease-in-out infinite; }
 .alive-mame { animation: ball-mame 0.9s ease-in-out infinite; }
 .alive-pyon { animation: ball-pyon 1s cubic-bezier(0.3, 0, 0.7, 1) infinite; }
+/* The Helmet stamps like Iron; Mochi wobbles like something soft. */
+.alive-kabu { animation: ball-goro 2.3s ease-in infinite; }
+.alive-mochi { animation: ball-awa 2.6s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

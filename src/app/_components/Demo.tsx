@@ -87,6 +87,10 @@ export function Demo({ className = "", onFloor }: { className?: string; onFloor:
       watch.disconnect();
       observer.disconnect();
       scene.dispose();
+      // Once the canvas has really left the page, give its 3D context back:
+      // a browser keeps only so many and drops the oldest, the map's pictures.
+      // (Dev mode runs effects twice on one canvas, which must keep it.)
+      setTimeout(() => canvas.isConnected || scene.release());
     };
   }, []);
 

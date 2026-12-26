@@ -5,6 +5,9 @@
 // run replays the same in the browser and on the server.
 import { BALLS, type BallId, type BallType } from "./balls.ts";
 import {
+  BALLOON_RADIUS,
+  BLAST_RADIUS,
+  BOMB_RADIUS,
   BUMPER_RADIUS,
   CRATE_HALF,
   CRUMBLE_RADIUS,
@@ -12,6 +15,7 @@ import {
   SHOT_RADIUS,
   WALL_RADIUS,
   WHIRL_RADIUS,
+  shrinesOf,
   type Beam,
   type Crate,
   type Level,
@@ -35,19 +39,24 @@ const MAX_SPEED = 1100;
 const BOOST_PUSH = 1100;
 const BOOST_TOP = 600;
 const FAN_PUSH = 1100;
-const PICKUP = 14;
-const GOAL_RADIUS = 32;
+const PICKUP = 18;
+const GOAL_RADIUS = 36;
 const PIT_RADIUS = 12;
 const COMPASS_CONE = 0.55;
 const SMASH_SPEED = 130;
 const SHOVE = 380; // speed a snowball leaves you with
 export const BEAM_WIDTH = 6;
+const MAGNET_PULL = 520;
+/** A bomb or balloon hitting a wall faster than this goes off. */
+const FUSE_SPEED = 470;
+/** A clinging ball holds on while gravity pulls it off by less than this. */
+const GRIP = 0.72;
 /** How long a whirlpool keeps turning backwards, in ticks. */
 export const WHIRL_TICKS = 6 * 120;
 
 export type Input = -1 | 0 | 1;
 export type Status = "playing" | "won" | "dead";
-export type Cause = "gloom" | "fall" | "time" | "lava" | "fire" | "beam" | "hunter";
+export type Cause = "gloom" | "fall" | "time" | "lava" | "fire" | "beam" | "hunter" | "bomb" | "balloon";
 
 export type State = {
   tick: number;
@@ -70,6 +79,10 @@ export type State = {
   hx: number; // where the hunter is
   hy: number;
   crates: number; // one bit per crate landed
+  /** x, y, vx, vy of every bomb, then of every balloon. */
+  foes: number[];
+  gone: number; // one bit per bomb or balloon that has gone off
+  keyed: boolean; // the key is in hand
   status: Status;
   cause: Cause | null;
   // Set for one tick, for sound and effects.
@@ -78,6 +91,7 @@ export type State = {
   smash: boolean;
   morphed: boolean;
   dropped: number; // the crate that landed, or -1
+  blast: number; // the bomb or balloon that just went off, or -1
   zone: ZoneKind | null;
 };
 
@@ -106,6 +120,9 @@ export function createState(level: Level, ball: BallId = "pom", turnSpeed: numbe
     hx: level.hunter?.x ?? 0,
     hy: level.hunter?.y ?? 0,
     crates: 0,
+    foes: [...level.bombs, ...level.balloons].flatMap((p) => [p.x, p.y, 0, 0]),
+    gone: 0,
+    keyed: false,
     status: "playing",
     cause: null,
     impact: 0,
@@ -113,15 +130,20 @@ export function createState(level: Level, ball: BallId = "pom", turnSpeed: numbe
     smash: false,
     morphed: false,
     dropped: -1,
+    blast: -1,
     zone: null,
   };
   // Start already resting on the floor, not dropping onto it.
-  for (let i = 0; i < HZ; i++) fall(level, state, 0);
+  for (let i = 0; i < HZ; i++) {
+    fall(level, state, 0);
+    for (let k = 0; k * 4 < state.foes.length; k++) drift(level, state, k, 0);
+  }
   state.vx = state.vy = state.impact = 0;
+  for (let k = 0; k * 4 < state.foes.length; k++) state.foes[k * 4 + 2] = state.foes[k * 4 + 3] = 0;
   return state;
 }
 
-export const cloneState = (s: State): State => ({ ...s });
+export const cloneState = (s: State): State => (s.foes.length ? { ...s, foes: s.foes.slice() } : { ...s });
 
 // Walls are looked up by square, so a big maze costs no more than a small one.
 const BUCKET = 100;
@@ -223,6 +245,8 @@ function open(wall: Wall, s: State, ball: BallType, angle: number) {
       return s.lit;
     case "blue":
       return !s.lit;
+    case "locked":
+      return s.keyed;
     case "compass":
       return compassOpen(wall, angle);
     case "oneway":
@@ -254,6 +278,16 @@ function fall(level: Level, s: State, angle: number) {
         resist = 0;
       }
     } else if (zone.kind === "mud") drag += ball.mud;
+    else if (zone.kind === "magnet") {
+      // Iron is drawn in hardest; a ghost or a bubble hardly feels it.
+      const pull = MAGNET_PULL * (ball.smashes ? 1.5 : ball.drifts || ball.floats ? 0 : 1);
+      const d = len(zone.x - s.x, zone.y - s.y);
+      if (pull && d > 3) {
+        px += ((zone.x - s.x) / d) * pull;
+        py += ((zone.y - s.y) / d) * pull;
+        drag += 1.6;
+      }
+    }
     else ({ px, py } = push(zone, s, ball, px, py));
   }
   let gx = g * dsin(angle);
@@ -291,7 +325,7 @@ function collide(level: Level, s: State, ball: BallType, angle: number, gx: numb
   for (let pass = 0; pass < 2; pass++) {
     for (const wall of walls) {
       const hit = closest(wall, s.x, s.y);
-      if (hit.d >= reach || hit.d === 0 || open(wall, s, ball, angle)) continue;
+      if (hit.d >= reach + (ball.clings ? 2.5 : 0) || hit.d === 0 || open(wall, s, ball, angle)) continue;
       const ux = (s.x - hit.x) / hit.d;
       const uy = (s.y - hit.y) / hit.d;
       const into = s.vx * ux + s.vy * uy;
@@ -301,6 +335,14 @@ function collide(level: Level, s: State, ball: BallType, angle: number, gx: numb
         s.vx *= 0.7;
         s.vy *= 0.7;
         continue;
+      }
+      // Stuck on: gravity pulling away from the wall is not enough to part them.
+      const away = gx * ux + gy * uy;
+      const held = ball.clings && into >= 0 && into < 90 && away < GRIP * len(gx, gy);
+      if (hit.d >= reach && !held) continue;
+      if (held) {
+        s.vx -= ux * into;
+        s.vy -= uy * into;
       }
       s.x += ux * (reach - hit.d);
       s.y += uy * (reach - hit.d);
@@ -323,6 +365,107 @@ function collide(level: Level, s: State, ball: BallType, angle: number, gx: numb
   const cut = Math.sign(vt) * Math.min(Math.abs(vt), resist * DT);
   s.vx -= tx * cut;
   s.vy -= ty * cut;
+}
+
+// How bombs and balloons fall: a bomb lags a little behind the ball, and a
+// balloon goes the other way.
+const BOMB: BallType = { ...BALLS.pom, radius: BOMB_RADIUS, weight: 0.8, drag: 0.5, bounce: 0.3, bounceAt: 120 };
+const BALLOON: BallType = { ...BALLS.pom, radius: BALLOON_RADIUS, weight: -0.4, drag: 1.4, bounce: 0.5, bounceAt: 60, rolls: false };
+
+// One borrowed body for the wall code, filled in again for each bomb or balloon:
+// copying the whole state every tick made these floors slow to search.
+const body = {} as State;
+
+/** Move one bomb or balloon by one tick. Returns how hard it hit a wall. */
+function drift(level: Level, s: State, k: number, angle: number) {
+  if (s.gone & (1 << k)) return 0;
+  const kind = k < level.bombs.length ? BOMB : BALLOON;
+  const at = k * 4;
+  body.x = s.foes[at]!;
+  body.y = s.foes[at + 1]!;
+  body.vx = s.foes[at + 2]!;
+  body.vy = s.foes[at + 3]!;
+  body.impact = 0;
+  body.smashed = s.smashed;
+  body.lit = s.lit;
+  body.keyed = s.keyed;
+  body.crates = s.crates;
+  const gx = GRAVITY * kind.weight * dsin(angle);
+  const gy = GRAVITY * kind.weight * dcos(angle);
+  body.vx += (gx - kind.drag * body.vx) * DT;
+  body.vy += (gy - kind.drag * body.vy) * DT;
+  body.x += body.vx * DT;
+  body.y += body.vy * DT;
+  collide(level, body, kind, angle, gx, gy, kind.rolls, kind.rolls ? ROLL_RESISTANCE : 0);
+  s.foes[at] = body.x;
+  s.foes[at + 1] = body.y;
+  s.foes[at + 2] = body.vx;
+  s.foes[at + 3] = body.vy;
+  return body.impact;
+}
+
+/** One goes off: cracked walls near it break, and a soft ball near it is lost. */
+function burst(level: Level, s: State, k: number) {
+  const x = s.foes[k * 4]!;
+  const y = s.foes[k * 4 + 1]!;
+  s.gone |= 1 << k;
+  s.blast = k;
+  if (k >= level.bombs.length) return; // a balloon only pops
+  for (const wall of wallsNear(level, x, y)) {
+    if (wall.kind === "cracked" && !(s.smashed & wall.bit) && closest(wall, x, y).d < BLAST_RADIUS) {
+      s.smashed |= wall.bit;
+      s.smash = true;
+    }
+  }
+  if (!BALLS[s.ball].tough && len(s.x - x, s.y - y) < BLAST_RADIUS) die(s, "bomb");
+}
+
+/** Bombs and balloons: they move, bump each other, and meet the ball. */
+function foes(level: Level, s: State, angle: number) {
+  const count = s.foes.length / 4;
+  const ball = BALLS[s.ball];
+  for (let k = 0; k < count; k++) {
+    if (drift(level, s, k, angle) > FUSE_SPEED) burst(level, s, k);
+  }
+  for (let k = 0; k < count; k++) {
+    if (s.gone & (1 << k)) continue;
+    const bomb = k < level.bombs.length;
+    const radius = bomb ? BOMB_RADIUS : BALLOON_RADIUS;
+    for (let j = k + 1; j < count; j++) {
+      if (s.gone & (1 << j)) continue;
+      const dx = s.foes[j * 4]! - s.foes[k * 4]!;
+      const dy = s.foes[j * 4 + 1]! - s.foes[k * 4 + 1]!;
+      const d = len(dx, dy);
+      const reach = radius + (j < level.bombs.length ? BOMB_RADIUS : BALLOON_RADIUS);
+      if (d >= reach || d === 0) continue;
+      const half = (reach - d) / 2 / d;
+      s.foes[k * 4]! -= dx * half;
+      s.foes[k * 4 + 1]! -= dy * half;
+      s.foes[j * 4]! += dx * half;
+      s.foes[j * 4 + 1]! += dy * half;
+    }
+    const dx = s.foes[k * 4]! - s.x;
+    const dy = s.foes[k * 4 + 1]! - s.y;
+    const d = len(dx, dy);
+    const touch = ball.radius * 0.7 + radius * 0.9;
+    if (ball.tough) {
+      // Armour: a balloon pops on it and a bomb is shoved along.
+      const reach = ball.radius + radius;
+      if (d >= reach || d === 0) continue;
+      if (!bomb) burst(level, s, k);
+      else {
+        const nx = dx / d;
+        const ny = dy / d;
+        s.foes[k * 4] = s.x + nx * reach;
+        s.foes[k * 4 + 1] = s.y + ny * reach;
+        const push = (s.vx - s.foes[k * 4 + 2]!) * nx + (s.vy - s.foes[k * 4 + 3]!) * ny;
+        if (push > 0) {
+          s.foes[k * 4 + 2]! += nx * push * 1.2;
+          s.foes[k * 4 + 3]! += ny * push * 1.2;
+        }
+      }
+    } else if (d < touch) die(s, bomb ? "bomb" : "balloon");
+  }
 }
 
 const die = (s: State, cause: Cause) => {
@@ -348,6 +491,7 @@ export function step(level: Level, s: State, input: Input): void {
   s.smash = false;
   s.morphed = false;
   s.dropped = -1;
+  s.blast = -1;
   level.crates.forEach((c, i) => {
     if (s.tick < c.at || s.crates & (1 << i) || !clearOf(c, s.x, s.y, BALLS[s.ball].radius)) return;
     s.crates |= 1 << i;
@@ -402,6 +546,10 @@ export function step(level: Level, s: State, input: Input): void {
     s.hx += (dx / d) * level.hunter.speed * DT;
     s.hy += (dy / d) * level.hunter.speed * DT;
   }
+  if (s.foes.length) {
+    foes(level, s, mazeAngle(s));
+    if (s.status !== "playing") return;
+  }
   if (!ball.floats) {
     for (const wall of wallsNear(level, s.x, s.y)) {
       if (wall.kind === "pit" && closest(wall, s.x, s.y).d < PIT_RADIUS) return die(s, "fall");
@@ -421,9 +569,11 @@ export function step(level: Level, s: State, input: Input): void {
     if (near(w, ball.radius + PICKUP)) s.wisps |= 1 << i;
   });
   if (level.charm && near(level.charm, ball.radius + PICKUP)) s.charm = true;
-  if (level.shrine && s.ball !== level.shrine.ball && near(level.shrine, 30)) {
-    s.ball = level.shrine.ball;
-    s.morphed = true;
+  for (const shrine of shrinesOf(level)) {
+    if (s.ball !== shrine.ball && near(shrine, 30)) {
+      s.ball = shrine.ball;
+      s.morphed = true;
+    }
   }
   const whirled = level.whirls.some((w) => near(w, WHIRL_RADIUS));
   if (whirled && !s.onWhirl) s.flipped = WHIRL_TICKS;
@@ -433,5 +583,6 @@ export function step(level: Level, s: State, input: Input): void {
     if (on && !s.onSwitch) s.lit = !s.lit;
     s.onSwitch = on;
   }
+  if (level.keyAt && near(level.keyAt, ball.radius + PICKUP)) s.keyed = true;
   if (s.wisps === (1 << level.wisps.length) - 1 && near(level.goal, GOAL_RADIUS)) s.status = "won";
 }

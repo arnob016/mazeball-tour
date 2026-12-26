@@ -3,11 +3,14 @@
 A browser game. You never touch the ball: turn the maze and let it fall where it
 should. Gather the spirits, then reach the gate.
 
-- 60 floors across ten worlds of a town that started spinning, including lava,
-  blizzard, deep sea and last-hour worlds with their own hazards.
-- Six balls that fall differently, each able to pass a wall the others cannot.
-- Endless mode: new mazes carved as you climb, three hearts.
-- Daily run: the same endless floors for everyone on a date.
+- 72 floors across twelve worlds of a town that started spinning, including
+  lava, blizzard, deep sea, bomb-strewn and sky worlds with their own hazards.
+- Eight balls that fall differently, each with a trick of its own.
+- Endless mode: new mazes carved as you climb, three hearts. After a small first
+  ring, worlds, sizes and shapes are up to chance, and deep floors can borrow a
+  danger from another world.
+- Daily run: five long rooms built from the date, the same for everyone. They
+  use every mechanism between them; each has four spirits and four shrines.
 - Leaderboards that replay every run on the server.
 
 T3 app (Next.js, tRPC, Drizzle, Tailwind) with three.js rendering and a local
@@ -23,11 +26,11 @@ SQLite database.
 ## Check it
 
     npm test                 # rules, wall kinds, stored winning runs
-    npm run campaign         # re-pick the 60 floor seeds (only solvable ones)
+    npm run campaign         # re-pick the floor seeds (only solvable ones)
     npm run typecheck
     npm run build
 
-Controls: arrow keys or A/D to turn, 1 to 6 to pick a ball, R or Space to
+Controls: arrow keys or A/D to turn, 1 to 8 to pick a ball, R or Space to
 retry, Esc to pause. On touch screens, hold the left or right half.
 
 ## Leaderboards

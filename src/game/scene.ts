@@ -3,8 +3,8 @@
 import * as THREE from "three";
 
 import { BALLS, type BallId } from "./balls.ts";
-import { drawShine, MARK, SEE_THROUGH } from "./ballArt.ts";
-import { BUMPER_RADIUS, CRATE_HALF, CRUMBLE_RADIUS, WALL_RADIUS, type Level, type Segment, type Wall } from "./level.ts";
+import { BANDED, drawShine, MARK, SEE_THROUGH } from "./ballArt.ts";
+import { BALLOON_RADIUS, BLAST_RADIUS, BOMB_RADIUS, BUMPER_RADIUS, CRATE_HALF, CRUMBLE_RADIUS, shrinesOf, WALL_RADIUS, type Level, type Segment, type Wall } from "./level.ts";
 import { canvasTexture, crackTexture, paperTexture, stripeTexture, swirlTexture, topTexture, zoneTexture } from "./paint.ts";
 import { buildHazards } from "./hazards.ts";
 import { decorate } from "./props.ts";
@@ -195,6 +195,8 @@ export class Scene3D {
       frost: () => [new THREE.SphereGeometry(8, 12, 10), "#e4361f"],
       abyss: () => [new THREE.SphereGeometry(7, 12, 8), "#7ef0c8"],
       doom: () => [new THREE.DodecahedronGeometry(9), "#c9e03a"],
+      hanabi: () => [disc(6, 14, 8), "#ffd23f"],
+      sky: () => [new THREE.ConeGeometry(8, 16, 4).rotateX(Math.PI / 2), "#e8552f"],
     };
     instanced(disc(9, HEIGHT + 4, 10), toon(theme.wall), (HEIGHT + 4) / 2);
     instanced(disc(9, HEIGHT + 4, 10), ink, (HEIGHT + 4) / 2, 1.14);
@@ -276,14 +278,14 @@ export class Scene3D {
     const { level, board } = this;
     const doors = new Map<string, Wall[]>();
     for (const w of level.walls)
-      if (w.kind === "red" || w.kind === "blue" || w.kind === "compass" || w.kind === "oneway") {
+      if (w.kind === "red" || w.kind === "blue" || w.kind === "compass" || w.kind === "oneway" || w.kind === "locked") {
         const k = `${w.kind}${w.mx},${w.my}`;
         doors.set(k, [...(doors.get(k) ?? []), w]);
       }
     for (const pieces of doors.values()) {
       const { kind, mx, my, nx, ny } = pieces[0]!;
       const door = new THREE.Group();
-      const color = { red: "#e4361f", blue: "#2f7fe0", compass: "#ffc93c", oneway: "#c98a54" }[kind as "red"];
+      const color = { red: "#e4361f", blue: "#2f7fe0", compass: "#ffc93c", oneway: "#c98a54", locked: "#f2a41f" }[kind as "red"];
       if (kind === "oneway") {
         batch(door, pieces, new THREE.MeshToonMaterial({ color, transparent: true, opacity: 0.55 }), 5, 16, 0, 1.6);
       } else {
@@ -310,6 +312,22 @@ export class Scene3D {
           });
         } else this.put(holder, mx, my, HEIGHT + 4);
       }
+      if (kind === "locked") {
+        const lock = new THREE.Group();
+        const body = inked(new THREE.BoxGeometry(24, 20, 9), toon("#ffd23f"), 2);
+        const hoop = inked(new THREE.TorusGeometry(8, 3, 8, 16, Math.PI), toon("#cbd3e1"), 1.6);
+        hoop.position.y = 10;
+        const hole = new THREE.Mesh(new THREE.CircleGeometry(3.6, 12), flat(INK));
+        hole.position.z = 5.2;
+        lock.add(body, hoop, hole);
+        this.put(lock, mx, my, HEIGHT + 12);
+        this.moves.push((view) => {
+          lock.visible = !view.state.keyed;
+          door.visible = !view.state.keyed;
+          lock.rotation.z = view.angle;
+        });
+        continue;
+      }
       if (kind === "oneway") continue;
       this.moves.push((view) => {
         const open = kind === "red" ? view.state.lit : kind === "blue" ? !view.state.lit : compassOpen({ nx, ny }, view.angle);
@@ -329,6 +347,29 @@ export class Scene3D {
       sheet.rotation.z = Math.atan2(-zone.dy, zone.dx);
       this.put(sheet, zone.x, zone.y, 1.4);
       if (zone.kind === "boost") this.moves.push((view) => (map.offset.x = -view.now / 500));
+      if (zone.kind === "magnet") {
+        // A horseshoe magnet, and rings that close in on it.
+        const horseshoe = new THREE.Group();
+        const bend = inked(new THREE.TorusGeometry(13, 5.5, 10, 20, Math.PI), toon("#e4361f"), 2);
+        horseshoe.add(bend);
+        for (const side of [-1, 1]) {
+          const leg = inked(new THREE.BoxGeometry(11, 10, 11), toon("#e4361f"), 1.8);
+          leg.position.set(side * 13, -5, 0);
+          const tip = inked(new THREE.BoxGeometry(11, 8, 11), toon("#eef2f8"), 1.8);
+          tip.position.set(side * 13, -14, 0);
+          horseshoe.add(leg, tip);
+        }
+        this.put(horseshoe, zone.x, zone.y, 12);
+        const rings = [0, 0.5].map(() => this.put(new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 40), new THREE.MeshBasicMaterial({ color: "#3a4a8a", transparent: true, depthWrite: false })), zone.x, zone.y, 2.4));
+        this.moves.push((view) => {
+          horseshoe.rotation.z = view.angle;
+          rings.forEach((ring, k) => {
+            const t = (view.now / 900 + k / 2) % 1;
+            ring.scale.setScalar(zone.r * (1 - t * 0.75));
+            ring.material.opacity = 0.2 + t * 0.6;
+          });
+        });
+      }
       if (zone.kind === "water") {
         const surface = new THREE.Mesh(new THREE.CircleGeometry(zone.r, 48), new THREE.MeshBasicMaterial({ color: "#bfeaff", transparent: true, opacity: 0.24, depthWrite: false }));
         this.put(surface, zone.x, zone.y, 22);
@@ -406,6 +447,8 @@ export class Scene3D {
     });
 
     this.buildGoal();
+    this.buildKey();
+    this.buildFoes();
 
     if (level.charm) {
       const charm = level.charm;
@@ -425,8 +468,7 @@ export class Scene3D {
       });
     }
 
-    if (level.shrine) {
-      const shrine = level.shrine;
+    for (const shrine of shrinesOf(level)) {
       const type = BALLS[shrine.ball];
       this.put(inked(disc(30, 6, 8), toon("#cbc5b8"), 2), shrine.x, shrine.y, 3);
       this.put(new THREE.Mesh(new THREE.RingGeometry(19, 25, 32), flat(type.body)), shrine.x, shrine.y, 6.5);
@@ -435,6 +477,17 @@ export class Scene3D {
       const band = new THREE.Mesh(new THREE.TorusGeometry(type.radius * 0.72, 1.8, 8, 32), flat(MARK[shrine.ball]));
       statue.add(orb, band);
       this.put(statue, shrine.x, shrine.y, 34);
+      // Daily rooms take their shrines in turn: an arrow hangs over the next one.
+      const turn = level.shrines?.indexOf(shrine) ?? -1;
+      if (turn >= 0) {
+        const arrow = inked(new THREE.ConeGeometry(17, 30, 4).rotateX(-Math.PI / 2), toon("#ffd23f"), 3);
+        this.put(arrow, shrine.x, shrine.y, 92);
+        this.moves.push((view) => {
+          arrow.visible = turn === level.shrines!.findIndex((other) => other.ball === view.state.ball) + 1;
+          arrow.position.z = 92 + Math.abs(Math.sin(view.now / 260)) * 18;
+          arrow.rotation.z = view.angle;
+        });
+      }
       this.moves.push((view) => {
         statue.visible = view.state.ball !== shrine.ball;
         statue.position.z = 34 + Math.sin(view.now / 350) * 3;
@@ -591,6 +644,91 @@ export class Scene3D {
   }
 
   /** The way home: a shrine gate, sealed until every spirit is gathered. */
+  private buildKey() {
+    const at = this.level.keyAt;
+    if (!at) return;
+    const gold = () => toon("#ffd23f");
+    const key = new THREE.Group();
+    const bow = inked(new THREE.TorusGeometry(9, 3.6, 10, 20), gold(), 2);
+    bow.position.y = 9;
+    const shaft = inked(new THREE.BoxGeometry(5.5, 24, 5.5), gold(), 1.8);
+    shaft.position.y = -10;
+    key.add(bow, shaft);
+    for (const y of [-14, -21]) {
+      const tooth = inked(new THREE.BoxGeometry(9, 4, 5), gold(), 1.4);
+      tooth.position.set(6, y, 0);
+      key.add(tooth);
+    }
+    this.put(key, at.x, at.y, 26);
+    const ring = this.put(new THREE.Mesh(new THREE.RingGeometry(22, 26, 32), flat("#f2a41f")), at.x, at.y, 2);
+    this.moves.push((view) => {
+      key.visible = ring.visible = !view.state.keyed;
+      key.position.z = 26 + Math.sin(view.now / 330) * 3;
+      key.rotation.z = view.angle + 0.5;
+      ring.scale.setScalar(1 + 0.12 * Math.sin(view.now / 240));
+    });
+  }
+
+  /** Bombs and balloons, wherever the run has them now. */
+  private buildFoes() {
+    const { level } = this;
+    [...level.bombs, ...level.balloons].forEach((start, i) => {
+      const bomb = i < level.bombs.length;
+      const body = new THREE.Group();
+      let spark: THREE.Mesh | undefined;
+      if (bomb) {
+        body.add(inked(new THREE.SphereGeometry(BOMB_RADIUS + 1, 18, 12), toon("#2b2d42"), 2.6));
+        const band = new THREE.Mesh(new THREE.TorusGeometry(BOMB_RADIUS + 1, 2.4, 8, 24), flat("#e4361f"));
+        const cap = inked(disc(5, 7, 10), toon("#cbd3e1"), 1.4);
+        cap.position.set(0, 0, BOMB_RADIUS + 3);
+        spark = new THREE.Mesh(new THREE.OctahedronGeometry(6), flat("#ffd23f"));
+        spark.position.set(3, 4, BOMB_RADIUS + 11);
+        const glint = new THREE.Mesh(new THREE.SphereGeometry(3.4, 8, 6), flat("#ffffff"));
+        glint.position.set(-6, 5, BOMB_RADIUS);
+        body.add(band, cap, spark, glint);
+      } else {
+        body.add(inked(new THREE.SphereGeometry(BALLOON_RADIUS - 2, 18, 12), toon("#e8457a"), 2.4));
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2;
+          const thorn = inked(new THREE.ConeGeometry(3.6, 9, 6).rotateZ(-Math.PI / 2), toon("#fdf6e6"), 1.2);
+          thorn.position.set(Math.cos(a) * (BALLOON_RADIUS + 1), Math.sin(a) * (BALLOON_RADIUS + 1), 0);
+          thorn.rotation.z = a;
+          body.add(thorn);
+        }
+        for (const side of [-1, 1]) {
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(2.4, 8, 6), flat(INK));
+          eye.position.set(side * 4.5, 1, BALLOON_RADIUS - 2);
+          body.add(eye);
+        }
+      }
+      body.scale.setScalar(1.25); // drawn bigger than it collides, like the ball
+      this.put(body, start.x, start.y, BOMB_RADIUS);
+      const flash = this.put(new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({ color: bomb ? "#ffd23f" : "#ffffff", transparent: true, depthWrite: false, depthTest: false })), start.x, start.y, 30);
+      flash.renderOrder = 9;
+      let burst = -1;
+      this.moves.push((view) => {
+        const gone = !!(view.state.gone & (1 << i));
+        const x = view.state.foes[i * 4]!;
+        const y = view.state.foes[i * 4 + 1]!;
+        burst = !gone ? -1 : burst < 0 ? view.now : burst;
+        const t = gone ? (view.now - burst) / 320 : 1;
+        body.visible = !gone;
+        flash.visible = gone && t < 1;
+        if (flash.visible) {
+          flash.position.set(x, -y, 30);
+          flash.scale.setScalar((bomb ? BLAST_RADIUS : 30) * (0.3 + 0.7 * t));
+          flash.material.opacity = 0.85 * (1 - t);
+        }
+        body.position.set(x, -y, bomb ? BOMB_RADIUS : BALLOON_RADIUS + 5 + Math.sin(view.now / 260 + i) * 2.5);
+        body.rotation.z = view.angle;
+        if (spark) {
+          spark.scale.setScalar(0.7 + 0.45 * Math.abs(Math.sin(view.now / 90 + i)));
+          spark.rotation.z = view.now / 120;
+        }
+      });
+    });
+  }
+
   private buildGoal() {
     const { level } = this;
     const { x, y } = level.goal;
@@ -677,18 +815,18 @@ export class Scene3D {
         c.arc(x, y, r, 0, Math.PI * 2);
         c.fill();
       };
-      if (id === "goro") {
-        c.fillRect(0, 60, 256, 8);
-        for (let x = 16; x < 256; x += 42) {
-          dot(x, 38, 6);
-          dot(x, 90, 6);
+      if (BANDED[id]) {
+        c.fillRect(0, 42, 256, 44);
+        if (id === "kabu") for (let x = 0; x < 256; x += 64) c.fillRect(x, 0, 16, 44); // crests
+        if (id === "goro") {
+          c.fillStyle = BALLS.goro.body; // rivets punched out of the band
+          for (let x = 16; x < 256; x += 42) dot(x, 64, 8);
         }
+      } else if (id === "mochi") {
+        for (let i = 0; i < 26; i++) dot((i * 61) % 256, 16 + ((i * 37) % 96), 6 + (i % 3) * 3);
       } else if (id === "pyon") {
         c.fillRect(0, 44, 256, 9);
         c.fillRect(0, 76, 256, 9);
-      } else if (id === "awa") {
-        dot(40, 40, 9);
-        dot(170, 88, 9);
       } else c.fillRect(0, 54, 256, 20);
     });
   }
@@ -829,7 +967,7 @@ export class Scene3D {
       // Pop back in after a retry, overshooting a touch.
       const pop = Math.min(1, (view.now - back) / 280);
       if (!calm && pop < 1) scale *= 1 + 2.7 * (pop - 1) ** 3 + 1.7 * (pop - 1) ** 2;
-      scale *= LOOK;
+      scale *= state.ball === "mame" ? LOOK * 1.18 : LOOK; // Bead is tiny
       const wobble = Math.max(0, 1 - (view.now - hit.at) / 220);
       const squish = Math.sin(wobble * Math.PI) * 0.3 * hit.force;
       ball.rotation.z = squish ? hit.angle : 0;

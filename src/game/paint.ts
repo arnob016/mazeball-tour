@@ -175,6 +175,36 @@ export function topTexture(stop: StopId, seed: number) {
         for (let k = 0; k < 4; k++) c.lineTo((x += (r() - 0.5) * 90), (y += r() * 60));
         c.stroke();
       }
+    } else if (stop === "hanabi") {
+      // Straw mats, and scraps of coloured paper left from the work.
+      c.lineWidth = 9;
+      for (let y = 0, row = 0; y < 1024; y += 128, row++)
+        for (let x = row % 2 ? -128 : 0; x < 1024; x += 256) c.strokeRect(x, y, 256, 128);
+      c.lineWidth = 2;
+      for (let y = 10; y < 1024; y += 14) line(0, y, 1024, y);
+      for (let i = 0; i < 110; i++) {
+        c.fillStyle = ["#e4361f", "#3b4a86", "#fdf6e6", "#e8457a"][i % 4]!;
+        c.fillRect(r() * 1024, r() * 1024, 8 + r() * 9, 5);
+      }
+    } else if (stop === "sky") {
+      // Painted deck: cloud puffs and curls of wind.
+      for (let i = 0; i < 22; i++) {
+        const x = r() * 1024;
+        const y = r() * 1024;
+        for (const [dx, dy, rad] of [[0, 0, 34], [34, 8, 24], [-32, 10, 22]] as const) circle(x + dx, y + dy, rad, true);
+      }
+      c.strokeStyle = "rgba(255,255,255,0.8)";
+      c.lineWidth = 7;
+      c.lineCap = "round";
+      for (let i = 0; i < 40; i++) {
+        const x = r() * 1024;
+        const y = r() * 1024;
+        c.beginPath();
+        c.moveTo(x - 60, y);
+        c.lineTo(x, y);
+        c.arc(x, y - 16, 16, Math.PI / 2, -Math.PI * 0.8, true);
+        c.stroke();
+      }
     } else {
       // Star chart and psychic circuitry.
       for (let radius = 90; radius < 520; radius += 86) circle(512, 512, radius);
@@ -225,7 +255,31 @@ function emblem(c: CanvasRenderingContext2D, stop: StopId) {
       return [Math.cos(a) * d, Math.sin(a) * d];
     }).flat());
 
-  if (stop === "rooftop") {
+  if (stop === "hanabi") {
+    // One great burst.
+    paint("#e4361f", 0.3);
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * TAU;
+      const far = i % 2 ? 200 : 270;
+      c.beginPath();
+      c.moveTo(Math.cos(a) * 70, Math.sin(a) * 70);
+      c.lineTo(Math.cos(a) * far, Math.sin(a) * far);
+      c.stroke();
+      dot(Math.cos(a) * (far + 34), Math.sin(a) * (far + 34), 15);
+    }
+  } else if (stop === "sky") {
+    // A big kite and its tail.
+    paint("#e8552f", 0.3);
+    shape([0, -250, 170, -40, 0, 190, -170, -40]);
+    paint("#fdf6e6", 0.6);
+    shape([0, -250, 170, -40, 0, -40]);
+    shape([0, -40, -170, -40, 0, 190]);
+    paint("#e8552f", 0.3);
+    c.beginPath();
+    c.moveTo(0, 190);
+    c.bezierCurveTo(90, 250, -90, 280, 30, 350);
+    c.stroke();
+  } else if (stop === "rooftop") {
     paint("#fdf6e6", 0.55);
     star(5, 150, 66);
   } else if (stop === "arcade") {
@@ -240,7 +294,7 @@ function emblem(c: CanvasRenderingContext2D, stop: StopId) {
       const a = (i / 5) * TAU - Math.PI / 2;
       dot(Math.cos(a) * 150, Math.sin(a) * 150, 100);
     }
-    paint("#9c453b", 0.9);
+    paint("#671c34", 0.9);
     dot(0, 0, 62);
   } else if (stop === "reef") {
     paint("#fff3df", 0.55);
@@ -341,6 +395,19 @@ export function zoneTexture(kind: string) {
         c.moveTo(0, y);
         c.bezierCurveTo(32, y - 18, 32, y + 18, 64, y);
         c.bezierCurveTo(96, y - 18, 96, y + 18, 128, y);
+        c.stroke();
+      }
+    } else if (kind === "magnet") {
+      c.fillStyle = "rgba(90,110,190,0.3)";
+      c.beginPath();
+      c.arc(64, 64, 63, 0, TAU);
+      c.fill();
+      c.strokeStyle = "rgba(58,74,138,0.55)";
+      c.lineWidth = 3;
+      c.setLineDash([9, 9]);
+      for (const radius of [40, 61]) {
+        c.beginPath();
+        c.arc(64, 64, radius, 0, TAU);
         c.stroke();
       }
     } else if (kind === "ice") {

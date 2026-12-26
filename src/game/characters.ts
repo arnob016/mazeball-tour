@@ -1,4 +1,4 @@
-// The six district hosts, drawn flat with one hard shadow and an ink line.
+// The district hosts, drawn flat with one hard shadow and an ink line.
 import type { StopId } from "./level.ts";
 import { INK } from "./theme.ts";
 
@@ -234,6 +234,40 @@ export function drawHost(c: C, stop: StopId) {
     c.lineTo(36, 84);
     c.lineTo(45, 88);
     c.stroke();
+  } else if (stop === "hanabi") {
+    // A tanuki in a twisted headband, a fresh shell under the chin.
+    for (const side of [-1, 1]) {
+      oval(c, "#8a6242", side * 56, -52, 24, 24);
+      oval(c, "#3a2620", side * 56, -52, 10, 10);
+    }
+    oval(c, "#a87a52", 0, 6, 80, 70);
+    for (const side of [-1, 1]) oval(c, "#3a2620", side * 34, -6, 30, 24, side * 0.4);
+    oval(c, "#f3e0c4", 0, 36, 42, 28);
+    eyes(c, 30, -8, 12, "#c23a22");
+    oval(c, INK, 0, 24, 12, 9);
+    smile(42, 14);
+    shape(c, "#fdf6e6", () => c.roundRect(-70, -62, 140, 22, 9));
+    c.fillStyle = "#c23a22";
+    for (let x = -56; x < 60; x += 28) c.fillRect(x, -60, 12, 18);
+    oval(c, "#2b2d42", 0, 84, 26, 24);
+    poly(c, "#ffd23f", 16, 62, 28, 48, 30, 60, 44, 58, 32, 70);
+  } else if (stop === "sky") {
+    // A sparrow with a courier's satchel strap and cap.
+    oval(c, "#c98a54", 0, 8, 76, 72);
+    oval(c, "#fdf1de", 0, 34, 52, 42);
+    for (const side of [-1, 1]) {
+      oval(c, "#a8663c", side * 72, 22, 18, 36, side * -0.4);
+      oval(c, "#3a2620", side * 46, 16, 11, 9);
+    }
+    eyes(c, 27, -8, 13, "#3a2620");
+    poly(c, "#ffb03a", -18, 12, 18, 12, 0, 34);
+    shape(c, "#2f74b5", () => {
+      c.moveTo(-56, -38);
+      c.quadraticCurveTo(0, -112, 56, -38);
+    });
+    shape(c, "#245a8c", () => c.roundRect(-66, -44, 132, 16, 8));
+    oval(c, "#ffd23f", 0, -64, 9, 9);
+    poly(c, "#e8552f", -66, 34, -46, 26, 30, 80, 12, 88);
   } else {
     // A visitor in a fishbowl helmet.
     oval(c, "rgba(190,240,255,0.35)", 0, -4, 92, 90);

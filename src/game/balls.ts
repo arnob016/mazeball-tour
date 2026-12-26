@@ -1,7 +1,7 @@
-// The six balls. Each one falls and bounces differently, and each (bar Core)
-// can get past something the others cannot.
+// The eight balls. Each one falls and bounces differently, and each (bar Core)
+// can do something the others cannot.
 
-export type BallId = "pom" | "goro" | "yurei" | "awa" | "mame" | "pyon";
+export type BallId = "pom" | "goro" | "yurei" | "awa" | "mame" | "pyon" | "kabu" | "mochi";
 
 export type BallType = {
   id: BallId;
@@ -24,6 +24,8 @@ export type BallType = {
   squeezes?: boolean; // bamboo grates
   floats?: boolean; // over gaps and crumbling floor
   hops?: boolean; // low fences
+  tough?: boolean; // blasts, bombs and balloons cannot hurt it
+  clings?: boolean; // stays on a wall until pulled nearly straight off
 };
 
 export const BALLS: Record<BallId, BallType> = {
@@ -50,6 +52,14 @@ export const BALLS: Record<BallId, BallType> = {
   pyon: {
     id: "pyon", name: "Rubber", trait: "Bouncy. Hops low fences.", body: "#f48ab0",
     radius: 16, weight: 1, drag: 0, bounce: 0.72, bounceAt: 45, kick: 660, wind: 1, water: -0.35, mud: 0, rolls: true, grips: false, hops: true,
+  },
+  kabu: {
+    id: "kabu", name: "Helmet", trait: "Armoured. Shoves bombs, pops balloons.", body: "#3b4a86",
+    radius: 16, weight: 1.1, drag: 0, bounce: 0.12, bounceAt: 130, kick: 330, wind: 0.5, water: 0.4, mud: 7, rolls: true, grips: false, tough: true,
+  },
+  mochi: {
+    id: "mochi", name: "Mochi", trait: "Sticky. Clings to walls, even overhead.", body: "#1f8f86",
+    radius: 15, weight: 1, drag: 0.35, bounce: 0, bounceAt: 110, kick: 380, wind: 0.6, water: -0.2, mud: 5, rolls: true, grips: true, clings: true,
   },
 };
 
